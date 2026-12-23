@@ -14,6 +14,9 @@ import {
   FlaskConicalIcon,
   BotIcon,
   PlugIcon,
+  // FORK:BEGIN fork-tweaks
+  PuzzleIcon,
+  // FORK:END fork-tweaks
   createLucideIcon,
   CalendarClockIcon,
   FileDiffIcon,
@@ -123,6 +126,9 @@ const SETTINGS_SECTION_ICONS: Readonly<
   "/settings/secrets": KeyRoundIcon,
   "/settings/maintenance": WrenchIcon,
   "/settings/labs": FlaskConicalIcon,
+  // FORK:BEGIN fork-tweaks
+  "/settings/fork-tweaks": PuzzleIcon,
+  // FORK:END fork-tweaks
   "/settings/about": InfoIcon,
   "/settings/archived": ArchiveIcon,
 };

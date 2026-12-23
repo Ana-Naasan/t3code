@@ -1,0 +1,134 @@
+name: Fork Upstream Sync
+
+on:
+  schedule:
+    # Every Monday at 13:00 UTC (8-9 AM Eastern)
+    - cron: "0 13 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: fork-upstream-sync
+  cancel-in-progress: false
+
+jobs:
+  sync-upstream:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout fork
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: main
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Configure git identity
+        run: |
+          git config user.name "Ana-Naasan Fork Sync Bot"
+          git config user.email "actions@users.noreply.github.com"
+
+      - name: Mirror pingdotgg/t3code main to upstream-main
+        id: mirror
+        run: |
+          git remote add upstream https://github.com/pingdotgg/t3code.git
+          git fetch --no-tags upstream main
+          UPSTREAM_SHA=$(git rev-parse upstream/main)
+          UPSTREAM_SHORT=$(git rev-parse --short upstream/main)
+          echo "upstream_sha=${UPSTREAM_SHA}" >> "$GITHUB_OUTPUT"
+          echo "upstream_short=${UPSTREAM_SHORT}" >> "$GITHUB_OUTPUT"
+
+          git push origin "upstream/main:refs/heads/upstream-main"
+
+          AHEAD=$(git rev-list --count origin/main..upstream/main)
+          echo "ahead=${AHEAD}" >> "$GITHUB_OUTPUT"
+          echo "Upstream is ${AHEAD} commit(s) ahead of origin/main (${UPSTREAM_SHORT})."
+
+      - name: Analyze fork tweak overlaps
+        if: steps.mirror.outputs.ahead != '0'
+        id: overlap
+        run: |
+          node scripts/fork-check-upstream-overlap.ts origin/main upstream/main --markdown > /tmp/overlap.md
+          NEEDS=$(node scripts/fork-check-upstream-overlap.ts origin/main upstream/main --json | node -e 'const d = JSON.parse(require("node:fs").readFileSync(0, "utf8")); process.stdout.write(String(d.needsConsolidation));')
+          echo "needs_consolidation=${NEEDS}" >> "$GITHUB_OUTPUT"
+          cat /tmp/overlap.md
+
+      - name: Attempt merge onto sync/upstream-main
+        if: steps.mirror.outputs.ahead != '0'
+        id: merge
+        run: |
+          git checkout -B sync/upstream-main origin/main
+          if git merge --no-edit upstream/main; then
+            echo "status=clean" >> "$GITHUB_OUTPUT"
+            git push --force-with-lease origin sync/upstream-main
+          else
+            echo "status=conflict" >> "$GITHUB_OUTPUT"
+            git diff --name-only --diff-filter=U > /tmp/conflicts.txt
+            git merge --abort
+          fi
+
+      - name: Open or update sync PR / consolidation issue
+        if: steps.mirror.outputs.ahead != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          UPSTREAM_SHA: ${{ steps.mirror.outputs.upstream_sha }}
+          UPSTREAM_SHORT: ${{ steps.mirror.outputs.upstream_short }}
+          AHEAD: ${{ steps.mirror.outputs.ahead }}
+          MERGE_STATUS: ${{ steps.merge.outputs.status }}
+          NEEDS_CONSOLIDATION: ${{ steps.overlap.outputs.needs_consolidation }}
+        run: |
+          set -euo pipefail
+
+          {
+            printf '## Weekly Upstream Sync (`%s`)\n\n' "${UPSTREAM_SHORT}"
+            printf 'Mirrored `pingdotgg/t3code:main` (`%s`) into `upstream-main` (%s new commit(s)).\n\n' "${UPSTREAM_SHA}" "${AHEAD}"
+            cat /tmp/overlap.md
+            printf '\n'
+            if [ "${MERGE_STATUS}" = "conflict" ]; then
+              printf '### Merge Conflicts\n'
+              printf 'Automatic merge into `sync/upstream-main` had conflicts in:\n'
+              while IFS= read -r f; do
+                [ -n "$f" ] && printf -- '- `%s`\n' "${f}"
+              done < /tmp/conflicts.txt
+              printf '\nRun the **Upstream Sync & Fork Consolidation** T3 Code agent thread (`fork/CONSOLIDATION.md`) to resolve conflicts and reconcile fork tweaks.\n'
+            else
+              printf '### Merge Status\n'
+              printf 'Merged cleanly onto `sync/upstream-main`.\n'
+              if [ "${NEEDS_CONSOLIDATION}" = "true" ]; then
+                printf '\n> [!IMPORTANT]\n'
+                printf '> Upstream touched one or more fork touchpoints. Run the **Upstream Sync & Fork Consolidation** T3 Code agent thread (`fork/CONSOLIDATION.md`) to verify semantic compatibility before merging.\n'
+              fi
+            fi
+          } > /tmp/sync-body.md
+
+          LABELS="upstream-sync"
+          if [ "${MERGE_STATUS}" = "conflict" ] || [ "${NEEDS_CONSOLIDATION}" = "true" ]; then
+            LABELS="upstream-sync,needs-consolidation"
+          fi
+
+          if [ "${MERGE_STATUS}" = "clean" ]; then
+            EXISTING_PR=$(gh pr list --head sync/upstream-main --base main --state open --json number --jq '.[0].number // empty')
+            if [ -n "${EXISTING_PR}" ]; then
+              gh pr edit "${EXISTING_PR}" --title "chore(sync): upstream pingdotgg/t3code @ ${UPSTREAM_SHORT}" --body-file /tmp/sync-body.md --add-label "${LABELS}"
+              exit 0
+            fi
+            if gh pr create --base main --head sync/upstream-main --title "chore(sync): upstream pingdotgg/t3code @ ${UPSTREAM_SHORT}" --body-file /tmp/sync-body.md --label "${LABELS}"; then
+              exit 0
+            fi
+            echo "PR creation is disabled by org Actions settings; falling back to tracking issue."
+            printf '\nCreate PR manually: https://github.com/%s/compare/main...sync/upstream-main?expand=1\n' "${GITHUB_REPOSITORY}" >> /tmp/sync-body.md
+          fi
+
+          EXISTING_ISSUE=$(gh issue list --label upstream-sync --state open --json number --jq '.[0].number // empty')
+          if [ -n "${EXISTING_ISSUE}" ]; then
+            gh issue edit "${EXISTING_ISSUE}" --title "Upstream sync needed @ ${UPSTREAM_SHORT}" --body-file /tmp/sync-body.md --add-label "${LABELS}"
+          else
+            gh issue create --title "Upstream sync needed @ ${UPSTREAM_SHORT}" --body-file /tmp/sync-body.md --label "${LABELS}"
+          fi

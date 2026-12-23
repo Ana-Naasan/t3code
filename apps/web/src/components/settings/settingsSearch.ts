@@ -40,6 +40,9 @@ export type SettingsPath =
   | "/settings/secrets"
   | "/settings/maintenance"
   | "/settings/labs"
+  // FORK:BEGIN fork-tweaks
+  | "/settings/fork-tweaks"
+  // FORK:END fork-tweaks
   | "/settings/about"
   | "/settings/archived";
 
@@ -125,6 +128,9 @@ export const SETTINGS_SECTION_LABELS: Readonly<Record<SettingsPath, string>> = {
   "/settings/secrets": msg("Secrets"),
   "/settings/maintenance": msg("Maintenance"),
   "/settings/labs": msg("Labs"),
+  // FORK:BEGIN fork-tweaks
+  "/settings/fork-tweaks": "Fork Tweaks",
+  // FORK:END fork-tweaks
   "/settings/about": msg("About"),
   "/settings/voice": msg("Voice"),
   "/settings/archived": msg("Archive"),
@@ -180,7 +186,15 @@ const ALL_SETTINGS_NAV_GROUPS: ReadonlyArray<SettingsNavGroup> = [
   {
     heading: msg("More"),
     headingHidden: true,
-    paths: ["/settings/maintenance", "/settings/labs", "/settings/about", "/settings/archived"],
+    paths: [
+      "/settings/maintenance",
+      "/settings/labs",
+      // FORK:BEGIN fork-tweaks
+      "/settings/fork-tweaks",
+      // FORK:END fork-tweaks
+      "/settings/about",
+      "/settings/archived",
+    ],
   },
 ];
 
@@ -1815,6 +1829,9 @@ const SETTINGS_CATEGORY_SCOPES: Readonly<Record<SettingsPath, SettingsSearchScop
   "/settings/tools": null,
   "/settings/maintenance": null,
   "/settings/labs": null,
+  // FORK:BEGIN fork-tweaks
+  "/settings/fork-tweaks": null,
+  // FORK:END fork-tweaks
   "/settings/about": null,
   "/settings/archived": "project-defaults",
 };
