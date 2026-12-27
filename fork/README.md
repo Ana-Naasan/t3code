@@ -8,7 +8,7 @@ Our personal fork of [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) m
 
 - Keep core diffs tiny, localized, and clearly marked with `// FORK:BEGIN <tweak-id>` / `// FORK:END <tweak-id>` comments.
 - Every custom behavior is registered as a toggleable **Fork Tweak** (inspired by BB plugins, without building or maintaining a separate runtime plugin SDK).
-- Each person can enable or disable any tweak individually at runtime in **Settings → Fork Tweaks** (stored locally per device in `localStorage`).
+- Each person can enable or disable any tweak individually at runtime in **Settings → Fork Tweaks** (stored locally per device in `localStorage`). Mobile `smart-stash` is toggled in **Settings → Keyboard**.
 - Every tweak must fall back cleanly to exact upstream behavior when disabled.
 - Every tweak has a short intent spec in `fork/tweaks/<id>.md` so our consolidation agent can reason about _why_ it exists when upstream changes overlapping code.
 
@@ -23,6 +23,8 @@ Our personal fork of [`pingdotgg/t3code`](https://github.com/pingdotgg/t3code) m
 
 ## Local Setup (For Collaborators)
 
+Use the Node.js (`engines.node`) and `pnpm` (`packageManager`) versions in the root [`package.json`](../package.json).
+
 ```bash
 git clone --filter=blob:none https://github.com/Ana-Naasan/t3code.git
 cd t3code
@@ -34,24 +36,42 @@ git config remote.upstream.partialclonefilter "blob:none"
 git config remote.upstream.promisor true
 git fetch upstream main
 
-pnpm install
-pnpm dev
-```
-
-## Get Pip on an existing clone
-
-Use the Node.js and pnpm versions in the root [package.json](../package.json). From a clean clone with `origin` pointing to `Ana-Naasan/t3code`, stop your previous dev session and run these commands.
-
-```sh
-git switch main
-git pull --ff-only origin main
 pnpm install --frozen-lockfile
 pnpm dev:desktop
 ```
 
-For the web app, use `pnpm dev` in the last step. Both commands run the fork with its own development data. Pulling the repository leaves an installed T3 Code app unchanged.
+## Updating Your Local Fork
 
-Choose **Pip** above the inbox. To attach the current conversation, use **Ask Pip about this thread** in the command palette. If the shortcut is missing, check **Settings → Fork Tweaks → Pip** and connect to a fork server with scratch threads and permission to run them. Each machine keeps its own Pip history. No Parley setup is required.
+All active tweaks live on `main` (see [`fork/tweaks/README.md`](./tweaks/README.md)) and are toggleable per device in **Settings → Fork Tweaks**.
+
+### Pull new tweaks and run in dev mode
+
+```bash
+pnpm fork:update
+pnpm dev:desktop   # or: pnpm dev (web only)
+```
+
+If your local clone does not have `pnpm fork:update` yet, run this once first:
+
+```bash
+git switch main && git pull --ff-only origin main && pnpm install --frozen-lockfile
+```
+
+### Rebuild the standalone macOS desktop app
+
+Pulling the repository updates your source checkout, not an already-installed `.app` bundle. To pull `main`, sync dependencies, and package a fresh macOS `.dmg` into `release/`:
+
+```bash
+pnpm fork:update:desktop
+```
+
+To also install/update it side-by-side at `/Applications/T3 Code (Fork).app` (without overwriting `/Applications/T3 Code (Beta).app`):
+
+```bash
+bash scripts/fork-update.sh --install
+```
+
+> Local builds are unsigned. On first launch, macOS may ask you to allow the app via **Right-click → Open** (or **System Settings → Privacy & Security → Open Anyway**).
 
 ## Adding a New Tweak
 
