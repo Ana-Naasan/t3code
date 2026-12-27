@@ -469,6 +469,27 @@ describe("wordsHast", () => {
     expect(html).toContain('href="https://forge.dev/api/attachments/2"');
   });
 
+  // FORK:BEGIN chat-math
+  it("typesets sent math and bare displays without moving source offsets or changing code", () => {
+    const options = { math: true, chatMath: true };
+    const align = String.raw`\begin{align*}
+x &= y \\
+y &= z
+\end{align*}`;
+    const source = "Intro\n\n" + align + "\n\n\\begin{equation}x^2\\end{equation}\n\n$x$";
+    const html = wordsHtml(source, options);
+    expect(html.match(/data-markdown-math="display"/g)).toHaveLength(2);
+    expect(html).toContain(`data-math-start="7" data-math-end="${7 + align.length}"`);
+    expect(html).toContain(`data-math-start="${source.lastIndexOf("$x$")}"`);
+    expect(wordsHtml("$x_i$", { ...options, extensions: { userMessage: true } })).toContain(
+      "<svg ",
+    );
+    expect(wordsHtml("~~~tex\n" + align + "\n~~~", options)).not.toContain("<svg ");
+    expect(wordsHtml(align, { math: true })).not.toContain("<svg ");
+    expect(wordsHtml(align, { chatMath: true })).not.toContain("<svg ");
+  });
+  // FORK:END chat-math
+
   it("renders math as SVG, and keeps money as text", () => {
     const html = toHtml(
       wordsHast("Costs $34.58 and $15.00, and $x^2 \\text{ for } n$ is math.\n\n$$\na\n$$", {

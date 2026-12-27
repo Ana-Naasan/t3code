@@ -2,6 +2,9 @@
 
 All custom tweaks live behind runtime toggles in **Settings → Fork Tweaks** and are registered in [`apps/web/src/fork-tweaks/registry.ts`](../../apps/web/src/fork-tweaks/registry.ts).
 
-| ID           | Name | Author | Default | Spec                                                            |
-| ------------ | ---- | ------ | ------- | --------------------------------------------------------------- |
-| _(none yet)_ | —    | —      | —       | Copy [`TEMPLATE.md`](./TEMPLATE.md) when adding the first tweak |
+| ID                   | Name                    | Author             | Default | Spec                            |
+| -------------------- | ----------------------- | ------------------ | ------- | ------------------------------- |
+| `phone-pairing`      | Phone pairing           | @MohammadESteitieh | On      | [Spec](./phone-pairing.md)      |
+| `browser-completion` | Browser activity titles | @MohammadESteitieh | On      | [Spec](./browser-completion.md) |
+| `chat-math`          | Chat equations          | @MohammadESteitieh | On      | [Spec](./chat-math.md)          |
+| `side-browser`       | Dock browser previews   | @MohammadESteitieh | On      | [Spec](./side-browser.md)       |

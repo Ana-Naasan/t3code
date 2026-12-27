@@ -1,3 +1,7 @@
+// FORK:BEGIN browser-completion
+import { useForkTweak } from "~/fork-tweaks/store";
+// FORK:END browser-completion
+import { browserCompletionTitle } from "~/markdown/markdownText";
 import { ReadAloudButton, toastReadAloudError } from "./ReadAloudButton";
 import {
   clearReadAloudHover,
@@ -16,7 +20,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { use, useState } from "react";
 import { type ChatMessage } from "../../types";
 import ChatMarkdown from "../ChatMarkdown";
-import { GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
+import { MonitorCheckIcon, GitForkIcon, LayoutGridIcon, ReplyIcon } from "lucide-react";
 import { captureAssistantMessageOpening } from "~/lib/assistantTextSelection";
 import { responseContextRecord } from "~/lib/composerContextRecords";
 import { Button } from "../ui/button";
@@ -45,6 +49,9 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
     row.projectedItem?.item.id,
   );
   const text = liveText ?? row.message.text;
+  // FORK:BEGIN browser-completion
+  const completion = useForkTweak("browser-completion") && browserCompletionTitle(text);
+  // FORK:END browser-completion
   const readAloudId = `${ctx.routeThreadKey}:${row.message.id}`;
   const emptyResponse = !row.message.streaming && text.trim().length === 0;
   const messageText = emptyResponse && !row.suppressEmptyResponse ? gt`(empty response)` : text;
@@ -64,52 +71,61 @@ export function AssistantTimelineRow({ row }: { row: Extract<TimelineRow, { kind
               void reading.then(() => toastReadAloudError(readAloudId, gt`Could not read aloud`));
           }}
         >
-          <AssistantCitationSource
-            messageId={row.message.id}
-            {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
-            itemKey={row.id}
-            request={ctx.citationRequest}
-            listRef={ctx.listRef}
-          >
-            <ChatMarkdown
-              text={messageText}
-              // Adding offsets only at completion replaces static list HTML and clears selections.
-              speechOffsets={ctx.readAloudEnabled && !emptyResponse}
-              renderInsights
-              previewMarkdownFences
-              cwd={ctx.markdownCwd}
-              agentDirectories={() => {
-                const { threadRef, markdownCwd } = ctx;
-                const reply = row.projectedItem;
-                if (!threadRef || !reply || !markdownCwd) return [];
-                const items = readThreadTurnItems(threadRef);
-                const visited = agentWorkingDirectories(items, reply, markdownCwd);
-                return [
-                  () => visited,
-                  async () =>
-                    agentDelegateWorktrees(
-                      items,
-                      reply,
-                      [markdownCwd, ...visited],
-                      await readEnvironmentThreadsWithFamily(
-                        threadRef.environmentId,
-                        reply.sourceThreadId,
+          {/* FORK:BEGIN browser-completion */}
+          {completion ? (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground">
+              <MonitorCheckIcon aria-hidden className="size-4 shrink-0" />
+              <span className="wrap-anywhere">{completion}</span>
+            </div>
+          ) : (
+            <AssistantCitationSource
+              messageId={row.message.id}
+              {...(ctx.threadRef ? { threadRef: ctx.threadRef } : {})}
+              itemKey={row.id}
+              request={ctx.citationRequest}
+              listRef={ctx.listRef}
+            >
+              <ChatMarkdown
+                text={messageText}
+                // Adding offsets only at completion replaces static list HTML and clears selections.
+                speechOffsets={ctx.readAloudEnabled && !emptyResponse}
+                renderInsights
+                previewMarkdownFences
+                cwd={ctx.markdownCwd}
+                agentDirectories={() => {
+                  const { threadRef, markdownCwd } = ctx;
+                  const reply = row.projectedItem;
+                  if (!threadRef || !reply || !markdownCwd) return [];
+                  const items = readThreadTurnItems(threadRef);
+                  const visited = agentWorkingDirectories(items, reply, markdownCwd);
+                  return [
+                    () => visited,
+                    async () =>
+                      agentDelegateWorktrees(
+                        items,
+                        reply,
+                        [markdownCwd, ...visited],
+                        await readEnvironmentThreadsWithFamily(
+                          threadRef.environmentId,
+                          reply.sourceThreadId,
+                        ),
                       ),
-                    ),
-                ];
-              }}
-              threadRef={ctx.threadRef ?? undefined}
-              isStreaming={Boolean(row.message.streaming)}
-              streamingId={row.message.id}
-              lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
-              skills={ctx.skills}
-              headingLevelOffset={MESSAGE_HEADING_LEVEL}
-              onUseArtifactTemplate={ctx.onUseArtifactTemplate}
-              onRunShellCommand={ctx.onRunShellCommand}
-              onImageExpand={ctx.onImageExpand}
-              mediaSizes={row.message.mediaSizes}
-            />
-          </AssistantCitationSource>
+                  ];
+                }}
+                threadRef={ctx.threadRef ?? undefined}
+                isStreaming={Boolean(row.message.streaming)}
+                streamingId={row.message.id}
+                lineBreaks={shouldPreserveAssistantLineBreaks(messageText)}
+                skills={ctx.skills}
+                headingLevelOffset={MESSAGE_HEADING_LEVEL}
+                onUseArtifactTemplate={ctx.onUseArtifactTemplate}
+                onRunShellCommand={ctx.onRunShellCommand}
+                onImageExpand={ctx.onImageExpand}
+                mediaSizes={row.message.mediaSizes}
+              />
+            </AssistantCitationSource>
+          )}
+          {/* FORK:END browser-completion */}
         </div>
         {!row.showAssistantMeta &&
         !row.assistantMetaBelow &&

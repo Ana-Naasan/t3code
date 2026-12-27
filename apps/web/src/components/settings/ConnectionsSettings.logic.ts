@@ -4,6 +4,7 @@ import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { mSource, msg, plural, part as gtPart } from "gt-react";
 
 import { resolveDesktopPairingUrl, resolveHostedPairingUrl } from "./pairingUrls";
+import { parseUrl } from "@t3tools/shared/url";
 import { isLocalLoopbackHost, isWildcardHost } from "@t3tools/shared/hostClassification";
 import { getPairingTokenFromUrl, setPairingTokenOnUrl } from "@t3tools/shared/remote";
 import { readHostedPairingRequest } from "../../hostedPairing";
@@ -473,24 +474,35 @@ export function resolveAdvertisedEndpointPairingUrl(
   return resolveDesktopPairingUrl(endpoint.httpBaseUrl, credential);
 }
 
+// FORK:BEGIN phone-pairing
+export function isPhonePairingAddress(address: string): boolean {
+  const url = parseUrl(address);
+  return url !== null && isShareableOrigin(url);
+}
+// FORK:END phone-pairing
+
 export function resolveCurrentOriginPairingUrl(
   credential: string,
   currentHref: string = window.location.href,
 ): string | null {
   const url = new URL("/pair", currentHref);
+  return isShareableOrigin(url) ? setPairingTokenOnUrl(url, credential).toString() : null;
+}
+
+function isShareableOrigin(url: URL): boolean {
   // The packaged desktop window loads from t3code://app, which no other device can open.
   if (
     (url.protocol !== "http:" && url.protocol !== "https:") ||
     isLocalLoopbackHost(url.hostname) ||
     isWildcardHost(url.hostname)
   ) {
-    return null;
+    return false;
   }
   // Every `.localhost` name resolves to loopback (RFC 6761), so it names the scanning device.
-  if (/(?:^|\.)localhost\.?$/u.test(url.hostname)) return null;
+  if (/(?:^|\.)localhost\.?$/u.test(url.hostname)) return false;
   // WHATWG URL serializes IPv4-mapped IPv6 loopback (127.0.0.0/8) and wildcard (0.0.0.0) in hex.
-  if (/^\[::ffff:(?:7f[\da-f]{2}:|0:0\]$)/u.test(url.hostname)) return null;
-  return setPairingTokenOnUrl(url, credential).toString();
+  if (/^\[::ffff:(?:7f[\da-f]{2}:|0:0\]$)/u.test(url.hostname)) return false;
+  return true;
 }
 
 export function isHostedAppPairingUrl(value: string): boolean {

@@ -1,3 +1,6 @@
+// FORK:BEGIN side-browser
+import { isForkTweakEnabled } from "~/fork-tweaks/store";
+// FORK:END side-browser
 import {
   parseScopedThreadKey,
   scopedThreadKey,
@@ -63,6 +66,14 @@ export function revealServerTabs(
         .open(hostRef, browserMiniPlayerSource(session.tabId, threadRef.threadId));
       continue;
     }
+    // FORK:BEGIN side-browser
+    if (isForkTweakEnabled("side-browser")) {
+      useRightPanelStore.getState().openBrowser(threadRef, session.tabId);
+      setActivePreviewTab(threadRef, session.tabId);
+      dockFloatingPreviewInPanel(threadRef);
+      continue;
+    }
+    // FORK:END side-browser
     const panel = useRightPanelStore.getState().byThreadKey[scopedThreadKey(threadRef)];
     const surface = panel?.surfaces.find(
       (surface) => surface.kind === "preview" && surface.resourceId === session.tabId,
@@ -369,6 +380,9 @@ export function floatPanelSurfaceOnClose(
 ): void {
   if (!options.autoShowFloatingPreview) return;
   if (source.kind === "browser") {
+    // FORK:BEGIN side-browser
+    if (isForkTweakEnabled("side-browser")) return;
+    // FORK:END side-browser
     floatBrowserSurface(threadRef, source.tabId, options.previewState);
   } else {
     floatDeviceSurface(threadRef, source, options.deviceState);

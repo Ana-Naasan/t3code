@@ -1,3 +1,6 @@
+// FORK:BEGIN browser-completion
+import { isForkTweakEnabled } from "~/fork-tweaks/store";
+// FORK:END browser-completion
 import { decodeHTMLStrict } from "entities";
 import {
   codexArtifactTemplatePresentationLabel,
@@ -10,6 +13,15 @@ import {
 import { isWindowsAbsolutePath } from "@t3tools/shared/path";
 
 import { codexDirectiveSources, type CodexDirectiveSource } from "./wordsHast";
+
+// FORK:BEGIN browser-completion
+export function browserCompletionTitle(markdown: string): string | undefined {
+  const match = /^::browser-complete\{title="((?:[^"\\\r\n]|\\["\\])+)"\}[ \t]*(?:\r?\n)?$/.exec(
+    markdown,
+  );
+  return match?.[1]?.replace(/\\(["\\])/g, "$1").trim() || undefined;
+}
+// FORK:END browser-completion
 
 const CODEX_DIRECTIVE = /:codex-file-citation|:codex-followup|::artifact-template/;
 
@@ -66,6 +78,10 @@ export function renderCodexInlineDirectivesAsMarkdown(markdown: string): string 
 
 /** What copying a message writes: inline directives as Markdown, a template as its name. */
 export function renderCodexDirectivesForCopy(markdown: string): string {
+  // FORK:BEGIN browser-completion
+  const title = browserCompletionTitle(markdown);
+  if (title && isForkTweakEnabled("browser-completion")) return title;
+  // FORK:END browser-completion
   return replaceDirectives(markdown, (directive) => {
     if (directive.name !== "artifact-template") return inlineDirectiveMarkdown(directive);
     const template = resolveCodexArtifactTemplate(directive.attributes);

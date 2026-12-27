@@ -1,10 +1,13 @@
+// FORK:BEGIN side-browser
+import { useForkTweak } from "~/fork-tweaks/store";
+// FORK:END side-browser
 import { useAtomValue } from "@effect/atom-react";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { previewPdfAssetUrl } from "@t3tools/shared/preview";
 import { useEnvironmentHttpBaseUrl } from "~/state/environments";
-import { PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
+import { GripVerticalIcon, PanelRightIcon, PictureInPicture2, XIcon } from "lucide-react";
 import {
   type PointerEvent as ReactPointerEvent,
   type ReactNode,
@@ -122,6 +125,9 @@ function BrowserMiniPlayer({
   const m = useMessages();
   const gt = useGT();
   const threadRef = previewMiniPlayerSourceThreadRef(hostRef, miniPlayer.source);
+  // FORK:BEGIN side-browser
+  const largeControls = useForkTweak("side-browser");
+  // FORK:END side-browser
   const foreign = threadRef !== hostRef;
   const httpBaseUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
   const { serverEpoch, snapshot, desktopOverlay, serverTab, sourceSize } =
@@ -194,7 +200,7 @@ function BrowserMiniPlayer({
             render={
               <Button
                 variant={poppedOut ? "secondary" : "ghost"}
-                size="icon-xs"
+                size={largeControls ? "icon-lg" : "icon-xs"}
                 aria-label={
                   poppedOut ? gt`Close popped-out preview` : gt`Pop preview into separate window`
                 }
@@ -363,6 +369,10 @@ function MiniPlayerShell({
   readonly children: (frame: PreviewMiniPlayerFrame) => ReactNode;
 }) {
   const gt = useGT();
+  // FORK:BEGIN side-browser
+  const sideBrowser = useForkTweak("side-browser");
+  const pinnedControls = sideBrowser && miniPlayer.source.kind === "browser";
+  // FORK:END side-browser
   const canvas = useChatCanvas();
   const gestureRef = useRef<PreviewMiniPlayerGesture | null>(null);
   const captureRef = useRef<HTMLElement | null>(null);
@@ -516,7 +526,7 @@ function MiniPlayerShell({
         >
           <div
             ref={handleRef}
-            data-pill-open={pillOpen ? "" : undefined}
+            data-pill-open={pinnedControls || pillOpen ? "" : undefined}
             className="group pointer-events-auto absolute z-[49] size-3 touch-none cursor-grab active:cursor-grabbing pointer-coarse:-m-2.5 pointer-coarse:size-8"
             style={{ right: pillInset, top: pillInset }}
             onPointerDown={(event) => beginGesture(event, null)}
@@ -545,7 +555,15 @@ function MiniPlayerShell({
                 )}
               />
             </div>
-            <div className="pointer-events-none absolute right-0 top-0 flex h-8 cursor-grab items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-pill-open:pointer-events-auto group-data-pill-open:opacity-100 active:cursor-grabbing pointer-coarse:right-2.5 pointer-coarse:top-2.5">
+            <div
+              className={cn(
+                "pointer-events-none absolute right-0 top-0 flex cursor-grab items-center gap-0.5 rounded-lg border border-border/80 bg-popover/92 p-0.5 opacity-0 shadow-lg/20 backdrop-blur-xl transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 group-data-pill-open:pointer-events-auto group-data-pill-open:opacity-100 active:cursor-grabbing pointer-coarse:right-2.5 pointer-coarse:top-2.5",
+                pinnedControls ? "h-auto gap-1" : "h-8",
+              )}
+            >
+              {pinnedControls ? (
+                <GripVerticalIcon aria-hidden className="mx-1 size-4 text-muted-foreground" />
+              ) : null}
               {recording ? (
                 <span aria-hidden className="flex size-6 shrink-0 items-center justify-center">
                   <span className="size-2 rounded-full bg-destructive motion-safe:animate-status-pulse" />
@@ -556,7 +574,7 @@ function MiniPlayerShell({
                   render={
                     <Button
                       variant="ghost"
-                      size="icon-xs"
+                      size={pinnedControls ? "icon-lg" : "icon-xs"}
                       aria-label={gt`Open preview in right panel`}
                       onPointerDown={(event) => event.stopPropagation()}
                       onClick={onOpenInPanel}
@@ -576,7 +594,7 @@ function MiniPlayerShell({
                 render={
                   <Button
                     variant="ghost"
-                    size="icon-xs"
+                    size={pinnedControls ? "icon-lg" : "icon-xs"}
                     aria-label={gt`Close floating preview`}
                     onPointerDown={(event) => event.stopPropagation()}
                     onClick={close}

@@ -1,3 +1,6 @@
+// FORK:BEGIN phone-pairing
+import { useForkTweak } from "~/fork-tweaks/store";
+// FORK:END phone-pairing
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
@@ -34,6 +37,7 @@ import { formatElapsedDurationLabel, formatExpiresInLabel } from "../../timestam
 import { resolveDesktopPairingUrl, resolveHostedPairingUrl } from "./pairingUrls";
 import {
   canRevokeOtherClients,
+  isPhonePairingAddress,
   isQrShareableEndpoint,
   selectQrEndpointOption,
   togglePairingScopeSelection,
@@ -159,8 +163,8 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
   credential,
   defaultShareOpen,
   servedByEnvironment,
-  endpointUrl,
-  endpoints,
+  endpointUrl: rawEndpointUrl,
+  endpoints: rawEndpoints,
   defaultEndpointKey,
   revokingPairingLinkId,
   onRevoke,
@@ -182,6 +186,19 @@ const PairingLinkListRow = memo(function PairingLinkListRow({
   const [qrEndpointId, setQrEndpointId] = useState<string | null>(null);
   const qrPanelId = useId();
 
+  // FORK:BEGIN phone-pairing
+  const phonePairing = useForkTweak("phone-pairing");
+  const endpoints = phonePairing
+    ? rawEndpoints.filter(
+        (endpoint) =>
+          isQrShareableEndpoint(endpoint) && isPhonePairingAddress(endpoint.httpBaseUrl),
+      )
+    : rawEndpoints;
+  const endpointUrl =
+    phonePairing && rawEndpointUrl && !isPhonePairingAddress(rawEndpointUrl)
+      ? null
+      : rawEndpointUrl;
+  // FORK:END phone-pairing
   const currentOriginPairingUrl = credential ? resolveCurrentOriginPairingUrl(credential) : null;
   const hostedPairingUrl =
     credential && endpointUrl != null && endpointUrl !== ""
@@ -621,6 +638,7 @@ const ConnectedClientListRow = memo(function ConnectedClientListRow({
 
 type AuthorizedClientsHeaderActionProps = {
   environmentId: EnvironmentId;
+  onEnableNetworkAccess?: (() => void) | undefined;
   onPairingLinkCreated: (result: AuthPairingCredentialResult) => void;
   clientSessions: ReadonlyArray<ServerClientSessionRecord> | null;
   isRevokingOtherClients: boolean;
@@ -630,6 +648,7 @@ type AuthorizedClientsHeaderActionProps = {
 
 export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHeaderAction({
   environmentId,
+  onEnableNetworkAccess,
   onPairingLinkCreated,
   clientSessions,
   isRevokingOtherClients,
@@ -763,6 +782,22 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
             </DialogDescription>
           </DialogHeader>
           <DialogPanel>
+            {/* FORK:BEGIN phone-pairing */}
+            {onEnableNetworkAccess ? (
+              <div className="mb-4 space-y-2 rounded-lg border p-3 text-sm">
+                <p>{gt`To pair over Wi-Fi, enable network access, restart T3 Code and create a new link.`}</p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    handlePairingDialogOpenChange(false);
+                    onEnableNetworkAccess();
+                  }}
+                >{gt`Enable network access`}</Button>
+              </div>
+            ) : null}
+            {/* FORK:END phone-pairing */}
             <label className="block">
               <span className="mb-1.5 block text-xs font-medium text-foreground">
                 <T>Client label (optional)</T>
@@ -884,7 +919,11 @@ export const AuthorizedClientsHeaderAction = memo(function AuthorizedClientsHead
               disabled={isCreatingPairingLink || selectedScopes.length === 0}
               onClick={() => void handleCreatePairingLink()}
             >
-              {isCreatingPairingLink ? gt`Creating…` : gt`Create link`}
+              {isCreatingPairingLink
+                ? gt`Creating…`
+                : onEnableNetworkAccess
+                  ? gt`Create code only`
+                  : gt`Create link`}
             </Button>
           </DialogFooter>
         </DialogPopup>

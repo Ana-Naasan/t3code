@@ -151,6 +151,15 @@ describe("PairingClientsList", () => {
   const renderList = (options: { endpointUrl: string | null; shareOpen: boolean }) =>
     render(list(options));
 
+  // FORK:BEGIN phone-pairing
+  it("never presents a desktop-only pairing link as a phone QR code", async () => {
+    await using screen = await renderList({ endpointUrl: "t3code://app/", shareOpen: true });
+    await expect.element(screen.getByRole("button", { name: "Copy code" })).toBeVisible();
+    expect(screen.container.querySelector("svg title")).toBeNull();
+    await expect.element(screen.getByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+  });
+  // FORK:END phone-pairing
+
   it("confirms a copied pairing code on the button", async () => {
     using write = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
     await using screen = await renderList({ endpointUrl: null, shareOpen: false });

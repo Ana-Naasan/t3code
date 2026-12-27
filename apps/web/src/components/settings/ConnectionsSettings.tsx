@@ -1,3 +1,6 @@
+// FORK:BEGIN phone-pairing
+import { useForkTweak } from "~/fork-tweaks/store";
+// FORK:END phone-pairing
 import { errorDisplayMessage, thrownErrorMessage } from "@t3tools/client-runtime/errors";
 
 import { managedCapabilityDenial } from "@t3tools/client-runtime/contract-labels";
@@ -139,6 +142,8 @@ import {
   sortDesktopClientSessions,
   toDesktopPairingLinkRecord,
   toDesktopClientSessionRecord,
+  isQrShareableEndpoint,
+  isPhonePairingAddress,
   selectPairingEndpoint,
   isServerNetworkAccessible,
   isTailscaleHttpsEndpoint,
@@ -1183,6 +1188,19 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
       managed={tailscaleEnabled ? undefined : remoteClientsDenial}
     />
   );
+  // FORK:BEGIN phone-pairing
+  const phonePairing = useForkTweak("phone-pairing");
+  const offerNetworkAccess =
+    phonePairing &&
+    canManageLocalBackend &&
+    desktopBridge &&
+    desktopServerExposureState?.mode === "local-only" &&
+    !isUpdatingDesktopServerExposure &&
+    remoteClientsDenial === undefined &&
+    !visibleDesktopAdvertisedEndpoints.some(
+      (endpoint) => isQrShareableEndpoint(endpoint) && isPhonePairingAddress(endpoint.httpBaseUrl),
+    );
+  // FORK:END phone-pairing
   const newestPairingLink = visibleDesktopPairingLinks.find(
     (pairingLink) => pairingLink.id === newestPairingLinkId,
   );
@@ -1192,7 +1210,11 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
   ) => (
     <PairingClientsList
       servedByEnvironment={isPrimaryAccess}
-      endpointUrl={desktopServerExposureState?.endpointUrl}
+      endpointUrl={
+        phonePairing && !isLocalBackendNetworkAccessible
+          ? null
+          : desktopServerExposureState?.endpointUrl
+      }
       endpoints={visibleDesktopAdvertisedEndpoints}
       defaultEndpointKey={defaultDesktopAdvertisedEndpointKey}
       isLoading={isLoadingDesktopAccessManagement}
@@ -1510,6 +1532,11 @@ This forgets its pairing, credentials, and cached threads here. Switch it off in
                   <AuthorizedClientsHeaderAction
                     environmentId={accessEnvironmentId}
                     delegatableScopes={currentSessionScopes ?? []}
+                    onEnableNetworkAccess={
+                      offerNetworkAccess
+                        ? () => setPendingDesktopServerExposureMode("network-accessible")
+                        : undefined
+                    }
                     onPairingLinkCreated={handlePairingLinkCreated}
                     clientSessions={
                       canReadAccess &&

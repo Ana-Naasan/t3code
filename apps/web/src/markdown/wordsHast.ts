@@ -1,3 +1,6 @@
+// FORK:BEGIN chat-math
+import { parseMarkdownWithMath } from "@t3tools/shared/markdownMath";
+// FORK:END chat-math
 import type { Element, ElementContent, Root, Text } from "hast";
 import {
   init as initWords,
@@ -73,6 +76,7 @@ export interface MarkdownExtensions {
 }
 
 export interface WordsHastOptions {
+  readonly chatMath?: boolean;
   /** `$…$`, `$$…$$` and `math` code blocks render as SVG. */
   readonly math: boolean;
   /** Soft line breaks render as `<br>`, as remark-breaks does. */
@@ -1680,11 +1684,48 @@ function applyFootnoteMode(hast: Root, mode: NonNullable<MarkdownExtensions["foo
   hast.children = kept;
 }
 
+// FORK:BEGIN chat-math
+// Only top-level Markdown paragraphs qualify. Fences, quoted examples and existing math stay intact.
+function parseDisplayEnvironments(source: string, options: RenderOptions): Root | null {
+  const offsets: number[] = [];
+  const pieces: string[] = [];
+  let cursor = 0;
+  for (const block of parseMarkdownWithMath(source).children) {
+    if (block.type !== "paragraph" || !block.position) continue;
+    const start = block.position.start.offset!;
+    const end = block.position.end.offset!;
+    const tex = source.slice(start, end);
+    if (
+      !/^\\begin\{(equation\*?|align\*?|aligned|gather\*?|gathered)\}[^\x60]*\\end\{\1\}$/.test(tex)
+    )
+      continue;
+    if (tex.indexOf("\\end{") !== tex.lastIndexOf("\\end{") || tex.includes("\\]")) continue;
+    pieces.push(source.slice(cursor, start), "\\[", tex, "\\]");
+    offsets.push(start + offsets.length * 2, end + offsets.length * 2 + 2);
+    cursor = end;
+  }
+  if (!offsets.length) return null;
+  pieces.push(source.slice(cursor));
+  const tree = parse(pieces.join(""), options);
+  restorePositions(tree, (index) => {
+    let original = index;
+    for (const offset of offsets) {
+      if (index <= offset) break;
+      original -= Math.min(2, index - offset);
+    }
+    return original;
+  });
+  return tree;
+}
+// FORK:END chat-math
+
 /** ChatMarkdown's sanitized hast for `text`, rendered by Words. */
 export function wordsHast(markdown: string, options: WordsHastOptions): Root {
   const { extensions } = options;
   const text = options.questions === true ? blankCodexQuestionFences(markdown) : markdown;
-  const mathEnabled = options.math && !extensions.userMessage;
+  // FORK:BEGIN chat-math
+  const mathEnabled = options.math && (options.chatMath === true || !extensions.userMessage);
+  // FORK:END chat-math
   const renderOptions: RenderOptions = {
     math: mathEnabled,
     // llm-math's `\(…\)` and `\[…\]`, which agents write as often as `$`. Forges read them as
@@ -1707,7 +1748,13 @@ export function wordsHast(markdown: string, options: WordsHastOptions): Root {
   };
   const insights = options.insights ? insightSource(text, renderOptions) : null;
   const source = insights?.source ?? text;
-  const tree = insights?.tree ?? parse(source, renderOptions);
+  // FORK:BEGIN chat-math
+  const displayTree =
+    mathEnabled && options.chatMath && /^\\begin\{(?:equation|align|gather)/m.test(source)
+      ? parseDisplayEnvironments(source, renderOptions)
+      : null;
+  const tree = displayTree ?? insights?.tree ?? parse(source, renderOptions);
+  // FORK:END chat-math
   let documentDefinitions: string[] | undefined;
   const walk: Walk = {
     definitions: (markdown) =>

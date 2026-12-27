@@ -7,7 +7,7 @@ import {
   ThreadId,
 } from "@t3tools/contracts";
 import { Atom, AtomRegistry } from "effect/reactivity";
-import { describe, expect, it, vi } from "vite-plus/test";
+import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { browserMiniPlayerSource, usePreviewMiniPlayerStore } from "../../previewMiniPlayerStore";
 import {
@@ -35,6 +35,14 @@ import {
   startAgentOpenedPreviews,
   startEnvironmentDeviceWatches,
 } from "./agentOpenedPreviews";
+
+// FORK:BEGIN side-browser
+const sideBrowser = vi.hoisted(() => vi.fn(() => false));
+vi.mock("~/fork-tweaks/store", () => ({ isForkTweakEnabled: sideBrowser }));
+beforeEach(() => {
+  sideBrowser.mockReturnValue(false);
+});
+// FORK:END side-browser
 
 vi.mock("../../state/entities", () => ({
   readEnvironmentSupportsServerBrowser: () => true,
@@ -205,6 +213,30 @@ describe("revealServerTabs", () => {
     const source = miniPlayerSource();
     return source?.kind === "browser" ? source.tabId : null;
   };
+
+  // FORK:BEGIN side-browser
+  it("docks new agent tabs and respects closing the panel", () => {
+    setup();
+    sideBrowser.mockReturnValue(true);
+    const snapshot = tab("tab_agent");
+    revealServerTabs(ref, [snapshot], { autoShowFloatingPreview: true });
+    expect(useRightPanelStore.getState().byThreadKey[threadKey]).toMatchObject({
+      isOpen: true,
+      activeSurfaceId: "browser:tab_agent",
+    });
+    expect(floatingTabId()).toBeNull();
+    useRightPanelStore.getState().close(ref);
+    floatPanelSurfaceOnClose(ref, browserMiniPlayerSource(snapshot.tabId), {
+      autoShowFloatingPreview: true,
+      previewState: {
+        ...previewStateTesting.EMPTY_THREAD_PREVIEW_STATE,
+        sessions: { tab_agent: snapshot },
+      },
+      deviceState: null,
+    });
+    expect(floatingTabId()).toBeNull();
+  });
+  // FORK:END side-browser
 
   it("floats revealed tabs, and only forced ones when floating previews are off", () => {
     setup();

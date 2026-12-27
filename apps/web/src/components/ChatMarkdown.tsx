@@ -1,4 +1,7 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+// FORK:BEGIN chat-math
+import { useForkTweak } from "~/fork-tweaks/store";
+// FORK:END chat-math
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
@@ -2394,7 +2397,7 @@ function parseOptions(
 ): MarkdownParseOptions {
   let byFlags = markdownOptions.get(extensions);
   if (!byFlags) markdownOptions.set(extensions, (byFlags = new Map()));
-  const key = `${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}${+flags.questions}${+flags.speechOffsets}${+flags.localFileLinks}`;
+  const key = `${+flags.chatMath}${+flags.math}${+flags.breaks}${+flags.escapeHtml}${+flags.insights}${+flags.questions}${+flags.speechOffsets}${+flags.localFileLinks}`;
   let options = byFlags.get(key);
   if (!options) byFlags.set(key, (options = { ...flags, extensions }));
   return options;
@@ -2635,6 +2638,9 @@ function ChatMarkdown({
     markdownRef.current = node;
   };
   const markdown = parseOptions(extensions, {
+    // FORK:BEGIN chat-math
+    chatMath: useForkTweak("chat-math") && (renderInsights || extensions.userMessage === true),
+    // FORK:END chat-math
     math: componentState.mathEnabled,
     localFileLinks: !componentState.sourceControlContent,
     breaks: lineBreaks,

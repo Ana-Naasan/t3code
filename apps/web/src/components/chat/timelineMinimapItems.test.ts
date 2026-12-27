@@ -9,6 +9,14 @@ import {
 import { markdownPlainText, resolveTimelineMinimapPreview } from "./timelineMinimapItems";
 
 describe("resolveTimelineMinimapPreview", () => {
+  // FORK:BEGIN browser-completion
+  it("shows standalone browser titles and leaves quoted code intact", () => {
+    const status = '::browser-complete{title="Checked active sessions"}';
+    expect(markdownPlainText(status)).toBe("Checked active sessions");
+    expect(markdownPlainText("`" + status + "`")).toBe(status);
+  });
+  // FORK:END browser-completion
+
   it("previews a quote, a context chip and a file link in the user's message as their text", () => {
     const quote = serializeAssistantCitation({
       version: 1,
