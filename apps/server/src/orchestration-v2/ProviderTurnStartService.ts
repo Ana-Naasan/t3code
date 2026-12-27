@@ -3,6 +3,7 @@ import {
   classifyCodexManagedError,
   isCodexRejectedAudioInput,
 } from "../provider/CodexManagedErrors.ts";
+import { pipPrompt } from "./pip.ts";
 import { modelSelectionsEqual } from "@t3tools/shared/model";
 import { resolveT3McpToolId } from "@t3tools/shared/t3McpToolPresentation";
 import { projectComposerContextForProvider } from "@t3tools/shared/composerContextReferences";
@@ -1928,10 +1929,16 @@ export const layer: Layer.Layer<
         session,
       }).pipe(Effect.provideService(ProjectionStore.ProjectionStoreV2, projectionStore));
       // Part of the user text, so every way a turn starts carries it, after the user's own words.
+      // FORK:BEGIN pip
+      const routedText =
+        slashCommand || goalCommand || isProviderCommand(providerMessage)
+          ? promptText
+          : pipPrompt(projection.thread, promptText);
+      // FORK:END pip
       const userText =
         run.outputSchema === undefined || goalCommand || isProviderCommand(providerMessage)
-          ? promptText
-          : `${promptText}\n\n${outputInstructions(run.outputSchema)}`;
+          ? routedText
+          : `${routedText}\n\n${outputInstructions(run.outputSchema)}`;
       // A scheduled side session can leave the last visible answer outside the conversation we resume.
       // An undelivered send stays in the retry handoff until a prompt reaches the provider.
       const earlierRuns = projection.runs.filter((source) => source.ordinal < followUp.ordinal);

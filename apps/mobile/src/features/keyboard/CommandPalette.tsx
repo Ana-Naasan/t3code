@@ -1,3 +1,13 @@
+import { isPipThread, pipEnvironmentId } from "@t3tools/shared/pip";
+import {
+  formatComposerContextReference,
+  threadContextRecord,
+} from "@t3tools/shared/composerContextReferences";
+import * as Dialog from "../../components/ui/Dialog";
+import {
+  getComposerDraftSnapshot,
+  insertComposerDraftContext,
+} from "../../state/use-composer-drafts";
 import { LegendList, type LegendListRef } from "@legendapp/list/react-native";
 import { useAtomValue } from "@effect/atom-react";
 import { uuidv4 } from "../../lib/uuid";
@@ -9,7 +19,8 @@ import {
   type EnvironmentThreadSearchMatch,
   type ShownOrder,
 } from "@t3tools/client-runtime/state/thread-search";
-import { THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
+import { useEnvironmentScope } from "../../state/session";
+import { AuthOrchestrationOperateScope, THREAD_JUMP_KEYBINDING_COMMANDS } from "@t3tools/contracts";
 import {
   foldSearchQuery,
   isMessageWordMatch,
@@ -307,8 +318,21 @@ export function CommandPalette(props: {
   );
   // Without providers, so a provider status push leaves the palette alone.
   const serverConfigs = useAtomValue(environmentPresentations.serverConfigsAtom);
+  // FORK:BEGIN pip
+  const openPip = useAtomCommand(threadEnvironment.openPip);
+  // FORK:END pip
   const startTriage = useStartTriage();
   const draftEnvironmentId = useActiveNewTaskEnvironmentId();
+  // FORK:BEGIN pip
+  const pipEnvironment = pipEnvironmentId(
+    activeThreadRef?.environmentId ?? draftEnvironmentId,
+    searchEnvironmentIds,
+  );
+  const canOpenPip =
+    useEnvironmentScope(pipEnvironment, AuthOrchestrationOperateScope) &&
+    pipEnvironment !== null &&
+    !!serverConfigs.get(pipEnvironment)?.scratchWorkspaceRoot;
+  // FORK:END pip
   const triageEnvironmentId = pickTriageEnvironment({
     // The route names the machine even before the thread shell loads.
     onScreen: activeThreadRef?.environmentId ?? draftEnvironmentId,
@@ -429,6 +453,56 @@ export function CommandPalette(props: {
         run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
       });
     }
+    // FORK:BEGIN pip
+    if (canOpenPip && pipEnvironment !== null) {
+      const launchPip = (withSource: boolean) => {
+        void openPip({
+          environmentId: pipEnvironment,
+          input: { source: "mobile" },
+        }).then((result) => {
+          if (result._tag !== "Success") return;
+          const ref = { environmentId: pipEnvironment, threadId: result.value };
+          if (withSource && activeThreadRef && activeThread) {
+            const record = threadContextRecord(activeThreadRef, activeThread.title);
+            const key = `${pipEnvironment}:${result.value}`;
+            const existing = getComposerDraftSnapshot(key).context?.records ?? [];
+            if (
+              !existing.some((item) => item.contextId === record.contextId) &&
+              !insertComposerDraftContext(key, {
+                text: formatComposerContextReference(record),
+                context: { version: 1, records: [record] },
+              })
+            ) {
+              Dialog.alert(
+                gt`Too many context items`,
+                gt`Remove some context from the draft and try again.`,
+              );
+              return;
+            }
+          }
+          selectDetail({ name: "Thread", params: ref });
+        });
+      };
+      actions.push({
+        key: "pip",
+        kind: "action",
+        title: gt`Ask Pip`,
+        detail: gt`All projects`,
+        searchTerms: ["pip", "assistant", "all projects"],
+        run: () => launchPip(false),
+      });
+      if (activeThreadRef && activeThread && !isPipThread(activeThread)) {
+        actions.push({
+          key: "pip-context",
+          kind: "action",
+          title: gt`Ask Pip about this thread`,
+          detail: activeThread.title,
+          searchTerms: ["pip", "context"],
+          run: () => launchPip(true),
+        });
+      }
+    }
+    // FORK:END pip
     if (canTriage) {
       const triageEnvironmentLabel = savedConnectionsById[triageEnvironmentId]?.environmentLabel;
       actions.push({
@@ -608,6 +682,9 @@ export function CommandPalette(props: {
     savedConnectionsById,
     selectDetail,
     startTriage,
+    canOpenPip,
+    pipEnvironment,
+    openPip,
     threads,
     triageEnvironmentId,
     gt,

@@ -1,3 +1,4 @@
+import { isPipThread } from "@t3tools/shared/pip";
 import { graphemePrefixByCodePoints } from "@t3tools/shared/graphemes";
 
 import {
@@ -224,9 +225,17 @@ export const layer = McpToolAccess.toLayer(ThreadToolkit, {
       const { caller } = yield* readCaller();
       const scope = yield* McpInvocationContext.McpInvocationContext;
       const threadSearch = yield* ThreadSearch.ThreadSearch;
-      const { matches } = yield* threadSearch
-        .searchThreads({ ...input, projectId: input.projectId ?? caller?.projectId })
-        .pipe(Effect.mapError(unavailable));
+      const { matches } = yield* (
+        threadSearch
+          // FORK:BEGIN pip
+          .searchThreads({
+            ...input,
+            projectId:
+              input.projectId ?? (caller && isPipThread(caller) ? undefined : caller?.projectId),
+          })
+          // FORK:END pip
+          .pipe(Effect.mapError(unavailable))
+      );
       return {
         currentThreadId: scope.thread?.threadId ?? null,
         matches: matches.map((match) => ({

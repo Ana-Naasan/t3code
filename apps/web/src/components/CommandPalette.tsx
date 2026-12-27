@@ -141,6 +141,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import { useOpenPip } from "../hooks/useOpenPip";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
 import { useNewProject } from "../hooks/useNewProject";
@@ -562,6 +563,7 @@ function OpenCommandPaletteDialog(props: {
   });
   const { scratchEnvironmentId, scratchWorkspaceRootFor, startScratchThread } = useScratchProject();
   const startTriage = useStartTriage();
+  const pip = useOpenPip();
   const lookupRepository = useAtomQueryRunner(sourceControlEnvironment.repository, {
     reportFailure: false,
   });
@@ -1661,6 +1663,28 @@ function OpenCommandPaletteDialog(props: {
     });
   }
 
+  // FORK:BEGIN pip
+  if (pip) {
+    actionItems.push({
+      kind: "action",
+      value: "action:pip",
+      title: gt`Ask Pip`,
+      searchTerms: ["pip", "all projects", "assistant"],
+      icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
+      run: () => pip.launch(),
+    });
+    if (pip.active === false) {
+      actionItems.push({
+        kind: "action",
+        value: "action:pip-context",
+        title: gt`Ask Pip about this thread`,
+        searchTerms: ["pip", "context"],
+        icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
+        run: () => pip.launch(true),
+      });
+    }
+  }
+  // FORK:END pip
   if (triageEnvironmentId !== null && canTriage) {
     actionItems.push({
       kind: "action",

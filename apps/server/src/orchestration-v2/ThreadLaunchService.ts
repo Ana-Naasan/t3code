@@ -2,6 +2,7 @@ import type { ResolvedTarget } from "../pullRequest/pullRequestTarget.ts";
 import * as WorktreeSetupTracker from "../project/WorktreeSetupTracker.ts";
 import * as ProjectCloneTracker from "../project/ProjectCloneTracker.ts";
 import * as TerminalManager from "../terminal/Manager.ts";
+import { openPipCommandId, pipThreadId } from "@t3tools/shared/pip";
 import { resolveProjectSettings } from "@t3tools/shared/projectSettings";
 import {
   CommandId,
@@ -1592,7 +1593,7 @@ const make = Effect.gen(function* () {
     function* (request) {
       // Scratch has no Git repository. Normalize before folder allocation so
       // durable preparation and retries use the thread's own Scratch folder.
-      const input: ThreadLaunchInput =
+      let input: ThreadLaunchInput =
         request.workspaceStrategy.type === "worktree" &&
         (yield* managedFolders.isScratchProject(request.projectId))
           ? { ...request, workspaceStrategy: { type: "root" } }
@@ -1617,7 +1618,33 @@ const make = Effect.gen(function* () {
         )("Reusing an existing thread requires a thread id.");
       }
 
-      const launchReceipt = yield* readReceipt(input, input.commandId);
+      let launchReceipt = yield* readReceipt(input, input.commandId);
+      // FORK:BEGIN pip
+      // A hard delete leaves the old launch receipt intact. Only a confirmed deletion advances
+      // the shared key, so two phones reopening Pip concurrently still land in the same thread.
+      if (
+        input.threadId === pipThreadId(input.projectId) &&
+        input.commandId === openPipCommandId(input.threadId) &&
+        input.initialMessage === undefined
+      ) {
+        const original = input;
+        let generation = 1;
+        while (
+          Option.isSome(launchReceipt) &&
+          launchReceipt.value.status === "accepted" &&
+          input.threadId !== undefined &&
+          launchReceipt.value.threadId === input.threadId
+        ) {
+          const { thread } = yield* threads
+            .getThreadRecords(input.threadId, [])
+            .pipe(Effect.mapError(mapError(input, "read-receipt", input.threadId)));
+          if (thread.deletedAt === null) break;
+          const nextId = pipThreadId(input.projectId, ++generation);
+          input = { ...original, threadId: nextId, commandId: openPipCommandId(nextId) };
+          launchReceipt = yield* readReceipt(input, input.commandId);
+        }
+      }
+      // FORK:END pip
       yield* threads.assertProviderInstanceEnabled({
         projectId: input.projectId,
         commandId: input.commandId,

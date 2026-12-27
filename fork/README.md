@@ -38,6 +38,21 @@ pnpm install
 pnpm dev
 ```
 
+## Get Pip on an existing clone
+
+Use the Node.js and pnpm versions in the root [package.json](../package.json). From a clean clone with `origin` pointing to `Ana-Naasan/t3code`, stop your previous dev session and run these commands.
+
+```sh
+git switch main
+git pull --ff-only origin main
+pnpm install --frozen-lockfile
+pnpm dev:desktop
+```
+
+For the web app, use `pnpm dev` in the last step. Both commands run the fork with its own development data. Pulling the repository leaves an installed T3 Code app unchanged.
+
+Choose **Pip** above the inbox. To attach the current conversation, use **Ask Pip about this thread** in the command palette. If the shortcut is missing, check **Settings → Fork Tweaks → Pip** and connect to a fork server with scratch threads and permission to run them. Each machine keeps its own Pip history. No Parley setup is required.
+
 ## Adding a New Tweak
 
 1. **Register it** in `apps/web/src/fork-tweaks/registry.ts`:

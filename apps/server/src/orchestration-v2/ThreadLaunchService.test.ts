@@ -8,6 +8,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import { isPipThread, openPipCommandId, pipThreadId } from "@t3tools/shared/pip";
 import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -359,6 +360,37 @@ it.live(
       }),
     ),
 );
+
+// FORK:BEGIN pip
+it.live("Pip reopens once across clients and starts fresh after deletion", () =>
+  withGitRepo("launch-pip-", ({ repo }) => {
+    const fixture = makeLaunchFixture({ workspaceRoot: repo, runSetup: () => Effect.never });
+    return Effect.gen(function* () {
+      const launches = yield* ThreadLaunch.ThreadLaunchService;
+      const threads = yield* ThreadManagement.ThreadManagementService;
+      const id = pipThreadId(projectId);
+      const request = launchInput({ command: openPipCommandId(id), thread: id });
+      const [first, second] = yield* Effect.all(
+        [launches.launch(request), launches.launch(request)],
+        { concurrency: 2 },
+      );
+      assert.equal(first.threadId, second.threadId);
+      assert.equal(first.projection.runs.length, 0);
+      yield* threads.dispatch({
+        type: "thread.delete",
+        threadId: first.threadId,
+        commandId: CommandId.make("pip-del"),
+      });
+      const last = yield* launches.launch(request);
+      assert.notEqual(last.threadId, first.threadId);
+      assert.isTrue(isPipThread(last.projection.thread));
+      assert.equal((yield* launches.launch(request)).threadId, last.threadId);
+      assert.equal(last.projection.thread.deletedAt, null);
+    }).pipe(Effect.provide(fixture.layer));
+  }),
+);
+
+// FORK:END pip
 
 it.live("an agent's launch never starts work above the modes it asks for", () =>
   withGitRepo("launch-mode-ceiling-", ({ repo }) => {

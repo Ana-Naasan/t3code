@@ -1,5 +1,6 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
+import { pipThreadId } from "@t3tools/shared/pip";
 import { assert, describe, it } from "@effect/vitest";
 import {
   CommandId,
@@ -4919,7 +4920,10 @@ describe("OrchestratorMcpService thread stop", () => {
   };
 
   // A provider whose turns run until they are interrupted.
-  const liveAdapter = (cwd: string): ProviderAdapter.ProviderAdapter["Service"] => ({
+  const liveAdapter = (
+    cwd: string,
+    prompts?: string[],
+  ): ProviderAdapter.ProviderAdapter["Service"] => ({
     instanceId,
     driver,
     getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
@@ -4964,8 +4968,9 @@ describe("OrchestratorMcpService thread stop", () => {
               updatedAt: now,
             }),
           resumeThread: ({ providerThread }) => Effect.succeed(providerThread),
-          startTurn: (turn) =>
-            Queue.offer(events, {
+          startTurn: (turn) => {
+            prompts?.push(turn.message.text);
+            return Queue.offer(events, {
               type: "provider_turn.updated",
               driver,
               providerTurn: {
@@ -4979,7 +4984,8 @@ describe("OrchestratorMcpService thread stop", () => {
                 startedAt: now,
                 completedAt: null,
               },
-            }).pipe(Effect.asVoid),
+            }).pipe(Effect.asVoid);
+          },
           steerTurn: () => Effect.die("unused"),
           interruptTurn: () => Effect.void,
           respondToRuntimeRequest: () => Effect.die("unused"),
@@ -5110,6 +5116,99 @@ describe("OrchestratorMcpService thread stop", () => {
         }).pipe(Effect.provide(layerTest));
       }),
   );
+
+  // FORK:BEGIN pip
+  it.effect(
+    "Pip finds another project's thread and retries one handoff without duplicating it",
+    () =>
+      Effect.gen(function* () {
+        const cwd = yield* checkpointWorkspace("pip-routing");
+        const prompts: string[] = [];
+        const layerTest = layerIsolatedMcpEnvironment({
+          name: "pip-routing",
+          adapters: [liveAdapter(cwd, prompts)],
+        });
+        yield* Effect.gen(function* () {
+          const orchestrator = yield* Orchestrator.OrchestratorV2;
+          const worker = yield* EffectWorker.OrchestrationEffectWorkerV2;
+          const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+          const scratch = ProjectId.make("project:scratch");
+          const pip = pipThreadId(scratch);
+          const caller: McpInvocationScope = {
+            ...client,
+            client: undefined,
+            thread: {
+              threadId: pip,
+              providerInstanceId: instanceId,
+              providerSessionId: "pip-session",
+            },
+          };
+          for (const [id, projectId] of [
+            [pip, scratch],
+            [threadId, ProjectId.make("project:other")],
+          ] as const) {
+            yield* orchestrator.dispatch({
+              type: "thread.create",
+              commandId: CommandId.make(`create:${id}`),
+              threadId: id,
+              projectId,
+              title: "Pip",
+              modelSelection,
+              runtimeMode: "full-access",
+              interactionMode: "default",
+              branch: null,
+              worktreePath: cwd,
+              createdBy: "user",
+              creationSource: "web",
+            });
+          }
+          const started = yield* orchestrator.streamDomainEvents.pipe(
+            Stream.filter(
+              (event) =>
+                event.type === "provider-turn.updated" && event.payload.status === "running",
+            ),
+            Stream.take(1),
+            Stream.runDrain,
+            Effect.forkScoped,
+          );
+          yield* orchestrator.dispatch({
+            type: "message.dispatch",
+            commandId: CommandId.make("ask"),
+            threadId: pip,
+            messageId: MessageId.make("pip-question"),
+            text: "Check the other project",
+            attachments: [],
+            dispatchMode: { type: "start_immediately" },
+            createdBy: "user",
+            creationSource: "web",
+          });
+          yield* worker.drain();
+          yield* Fiber.join(started);
+          assert.include(prompts[0]!, "<t3_pip>");
+          assert.equal(
+            (yield* orchestrator.getThreadProjection(pip)).messages[0]?.text,
+            "Check the other project",
+          );
+          const result = yield* service.listThreads(caller, {});
+          assert.isTrue(result.threads.some((row) => row.threadId === threadId));
+          const send = (id: string, message = "Check the layout") =>
+            service.sendToThread(caller, { threadId, message, clientRequestId: id });
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(send("unread"))));
+          assert.equal((yield* orchestrator.getThreadProjection(threadId)).messages.length, 0);
+          const target = yield* service.readThread(caller, { threadId });
+          assert.equal(target.thread.threadId, threadId);
+          const first = yield* send("try1");
+          const replay = yield* service.sendToThread(
+            { ...caller, requestNamespace: "reconnected" },
+            { threadId, message: "Check the layout", clientRequestId: "try2" },
+          );
+          assert.equal(first.runId, replay.runId);
+          assert.equal((yield* orchestrator.getThreadProjection(threadId)).messages.length, 1);
+          assert.isTrue(Exit.isFailure(yield* Effect.exit(send("try3", "A conflicting retry"))));
+        }).pipe(Effect.provide(layerTest));
+      }),
+  );
+  // FORK:END pip
 
   it.effect("t3_thread_send refuses a different message under a clientRequestId already used", () =>
     Effect.gen(function* () {

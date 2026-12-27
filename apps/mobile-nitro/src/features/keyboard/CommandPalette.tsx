@@ -1,3 +1,16 @@
+import { isPipThread, pipEnvironmentId } from "@t3tools/shared/pip";
+import {
+  formatComposerContextReference,
+  threadContextRecord,
+} from "@t3tools/shared/composerContextReferences";
+import { leadingBoundary } from "@t3tools/client-runtime/composer-editor/inline-context-references";
+import {
+  addComposerDraftRecord,
+  composerDraftContext,
+  readComposerDraft,
+  setComposerDraftText,
+} from "../../state/composerDrafts.ts";
+import { alert } from "../../ui/uikit.ts";
 import { canShareWithGuest } from "@t3tools/client-runtime/state/guest-share";
 import { threadRuntimeCanArchive } from "@t3tools/client-runtime/state/models";
 import { threadCanChangeProject } from "@t3tools/client-runtime/state/peerLinks";
@@ -22,6 +35,7 @@ import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-targ
 import {
   type EnvironmentId,
   type ScopedThreadRef,
+  AuthOrchestrationOperateScope,
   THREAD_JUMP_KEYBINDING_COMMANDS,
 } from "@t3tools/contracts";
 import {
@@ -73,7 +87,7 @@ import { beginNewChat, newChatDraftAtom, selectNewChatProject } from "../../stat
 import { readNewThreadProject } from "../../state/newThreadProject.ts";
 import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { serverEnvironment } from "../../state/server.ts";
+import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { useThreadSearch } from "../../state/threadList.ts";
 import {
   environmentProjects,
@@ -363,6 +377,18 @@ function OpenCommandPaletteContent() {
   );
 
   const draftEnvironmentId = activeRoute.name === "NewChat" ? (draft?.environmentId ?? null) : null;
+  // FORK:BEGIN pip
+  const pipEnvironment = pipEnvironmentId(
+    activeThreadRef?.environmentId ?? draftEnvironmentId,
+    searchEnvironmentIds,
+  );
+  const pipConfig = useAtomValue(
+    serverEnvironment.configValueAtom(pipEnvironment),
+    (config) => !!config?.scratchWorkspaceRoot,
+  );
+  const canOpenPip =
+    useEnvironmentScope(pipEnvironment, AuthOrchestrationOperateScope) && pipConfig;
+  // FORK:END pip
   const triageEnvironmentId = pickTriageEnvironment({
     onScreen: activeThreadRef?.environmentId ?? draftEnvironmentId,
     connected: searchEnvironmentIds,
@@ -523,6 +549,58 @@ function OpenCommandPaletteContent() {
       run: () => void savePreferences({ boringSidebarEnabled: !boringSidebarEnabled }),
     });
 
+    // FORK:BEGIN pip
+    if (canOpenPip && pipEnvironment !== null) {
+      const launchPip = (withSource: boolean) => {
+        void runAtomCommand(appAtomRegistry, threadEnvironment.openPip, {
+          environmentId: pipEnvironment,
+          input: { source: "mobile" },
+        }).then((result) => {
+          if (result._tag !== "Success") return;
+          const ref = { environmentId: pipEnvironment, threadId: result.value };
+          if (withSource && activeThreadRef && activeThread) {
+            const record = threadContextRecord(activeThreadRef, activeThread.title);
+            const key = `${pipEnvironment}:${result.value}`;
+            const { text } = readComposerDraft(key);
+            if (
+              !composerDraftContext(key, text).some((item) => item.contextId === record.contextId)
+            ) {
+              if (!addComposerDraftRecord(key, record)) {
+                alert(
+                  m(msg("Too many context items")),
+                  m(msg("Remove some context from the draft and try again.")),
+                );
+                return;
+              }
+              setComposerDraftText(
+                key,
+                `${text}${leadingBoundary(text, text.length)}${formatComposerContextReference(record)} `,
+              );
+            }
+          }
+          openAppLink({ kind: "thread", ...ref });
+        });
+      };
+      actions.push({
+        key: "pip",
+        kind: "action",
+        title: m(msg("Ask Pip")),
+        detail: m(msg("All projects")),
+        searchTerms: ["pip", "assistant", "all projects"],
+        run: () => launchPip(false),
+      });
+      if (activeThreadRef && activeThread && !isPipThread(activeThread)) {
+        actions.push({
+          key: "pip-context",
+          kind: "action",
+          title: m(msg("Ask Pip about this thread")),
+          detail: activeThread.title,
+          searchTerms: ["pip", "context"],
+          run: () => launchPip(true),
+        });
+      }
+    }
+    // FORK:END pip
     if (canTriage && triageEnvironmentId !== null) {
       const label = labelByEnvironmentId.get(triageEnvironmentId);
       actions.push({
@@ -672,6 +750,8 @@ function OpenCommandPaletteContent() {
     projects,
     threads,
     triageEnvironmentId,
+    canOpenPip,
+    pipEnvironment,
   ]);
 
   const rankedMessageKeys = useMemo(() => {

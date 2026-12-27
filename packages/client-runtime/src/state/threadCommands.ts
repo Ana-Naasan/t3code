@@ -77,6 +77,7 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as EnvironmentThreads from "./environmentThreads.ts";
 import * as ThreadCommandQueue from "./threadCommandQueue.ts";
 import * as ThreadShellUpdates from "./threadShellUpdates.ts";
+import { openPip } from "../operations/pip.ts";
 import { bumpMcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
 export type LoadEarlierThreadHistoryInput = {
@@ -258,6 +259,15 @@ export function createThreadEnvironmentAtoms<R, E>(
   ) =>
     mcpNoticeSignedInFamily(JSON.stringify([mcpSignInKey(environmentId, input), input.noticeAt]));
   const sent = {
+    // FORK:BEGIN pip
+    openPip: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:open-pip",
+      execute: (input: { source: "web" | "mobile" }, registry, environmentId) =>
+        openPip(input.source, registry.get(snapshotAtom(environmentId))),
+      scheduler,
+      concurrency: { mode: "serial", key: ({ environmentId }) => `pip:${environmentId}` },
+    }),
+    // FORK:END pip
     armTitleRegeneration: threadCommand("regenerate-title", armTitleRegeneration),
 
     delete: threadCommand("delete", deleteThread),

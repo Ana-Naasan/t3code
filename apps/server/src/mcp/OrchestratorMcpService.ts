@@ -1,3 +1,4 @@
+import { isPipThread } from "@t3tools/shared/pip";
 import { graphemePrefix } from "@t3tools/shared/graphemes";
 
 import {
@@ -1811,6 +1812,11 @@ const make = Effect.gen(function* () {
       return runs[0];
     },
   );
+
+  // FORK:BEGIN pip
+  // A restarted coordinator must read the destination again. Only keep IDs for the current run.
+  let pipReads: { runId: RunId; destinations: Set<ThreadId> } | undefined;
+  // FORK:END pip
 
   const loadReadableThread = Effect.fn("OrchestratorMcpService.loadReadableThread")(function* (
     scope: McpInvocationScope,
@@ -3995,13 +4001,21 @@ const make = Effect.gen(function* () {
     ),
     listThreads: Effect.fn("OrchestratorMcpService.listThreads")(function* (scope, input) {
       const { parent } = yield* loadCaller(scope, []);
-      const projectId = input.allProjects
-        ? null
-        : yield* resolveProjectTarget(
-            parent,
-            input.projectId,
-            "Pass projectId, or allProjects: true for every project. This MCP client is not running inside a T3 thread.",
-          );
+      // FORK:BEGIN pip
+      const defaultToAll =
+        input.allProjects === undefined &&
+        input.projectId === undefined &&
+        parent !== undefined &&
+        isPipThread(parent.thread);
+      // FORK:END pip
+      const projectId =
+        input.allProjects || defaultToAll
+          ? null
+          : yield* resolveProjectTarget(
+              parent,
+              input.projectId,
+              "Pass projectId, or allProjects: true for every project. This MCP client is not running inside a T3 thread.",
+            );
       if (!input.allProjects && input.projectId !== undefined) {
         yield* requireProject(input.projectId);
       }
@@ -4136,6 +4150,14 @@ const make = Effect.gen(function* () {
         input.threadId,
         requestedRunLimit,
       );
+      // FORK:BEGIN pip
+      const pipRun =
+        parent && isPipThread(parent.thread)
+          ? ThreadManagementService.latestActiveRun(
+              yield* loadCallerRecords(parent.thread.id, ["runs"]),
+            )
+          : undefined;
+      // FORK:END pip
       const view = input.view ?? "messages";
       const limit = input.limit ?? DEFAULT_THREAD_READ_LIMIT;
       const maxChars = input.maxCharsPerItem ?? DEFAULT_THREAD_ITEM_MAX_CHARS;
@@ -4260,6 +4282,14 @@ const make = Effect.gen(function* () {
       const earlierPosition =
         timeline.hasEarlier || start > 0 ? (items[0]?.position ?? null) : null;
       if (!readPastEnd) observe?.(view === "messages" ? "agentMessages" : "agentActivity", page);
+      // FORK:BEGIN pip
+      if (pipRun && !readPastEnd && firstPage) {
+        if (pipReads?.runId !== pipRun.id) {
+          pipReads = { runId: pipRun.id, destinations: new Set() };
+        }
+        pipReads.destinations.add(shell.id);
+      }
+      // FORK:END pip
       return {
         thread,
         recentRuns,
@@ -4277,9 +4307,34 @@ const make = Effect.gen(function* () {
       yield* assertSendableThread(target.thread, parent?.thread.id);
 
       const mode = input.mode ?? "auto";
-      const key = yield* requestKey(input.clientRequestId);
+      // FORK:BEGIN pip
+      const pip = parent !== undefined && isPipThread(parent.thread);
+      const ownerRun = pip ? ThreadManagementService.latestActiveRun(parent) : undefined;
+      if (pip && (!ownerRun || input.threadId === parent.thread.id)) {
+        return yield* failure(
+          "thread_not_sendable",
+          "Pip needs a live request and a different destination thread.",
+        );
+      }
+      if (
+        ownerRun &&
+        (pipReads?.runId !== ownerRun.id || !pipReads.destinations.has(input.threadId))
+      ) {
+        return yield* failure(
+          "thread_not_sendable",
+          "Read the latest messages in this destination with t3_thread_read before sending work from Pip.",
+        );
+      }
+      // T3 persists command receipts. Retrying a handoff with a fresh tool call ID must reuse it.
+      const key = ownerRun
+        ? `pip:${stablePart(ownerRun.id)}:${stablePart(input.threadId)}`
+        : yield* requestKey(input.clientRequestId);
+      // Provider reconnections can replace the session namespace mid-run.
+      const receiptScope =
+        ownerRun && parent ? { ...scope, requestNamespace: `pip:${parent.thread.id}` } : scope;
+      // FORK:END pip
       const messageId = stableOperationMessageId({
-        scope,
+        scope: receiptScope,
         requestKey: key,
         operation: "thread-send",
       });
@@ -4287,7 +4342,7 @@ const make = Effect.gen(function* () {
         .sendToThread({
           projectId: target.thread.projectId,
           commandId: stableCommandId({
-            scope,
+            scope: receiptScope,
             requestKey: key,
             operation: "thread-send",
           }),
@@ -4332,7 +4387,9 @@ const make = Effect.gen(function* () {
       ) {
         return yield* failure(
           "invalid_request",
-          `clientRequestId ${input.clientRequestId} was already used for a different message, so this message was not sent. Use a new clientRequestId.`,
+          pip
+            ? "Pip already sent an instruction to this thread for this request. Read the thread for progress."
+            : `clientRequestId ${input.clientRequestId} was already used for a different message, so this message was not sent. Use a new clientRequestId.`,
         );
       }
       return {
