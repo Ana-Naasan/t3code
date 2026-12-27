@@ -26,7 +26,7 @@ export type SavedReusablePrompt = typeof SavedReusablePrompt.Type;
 
 const isSavedReusablePrompt = Schema.is(SavedReusablePrompt);
 
-export function isEligibleReusablePrompt(entry: ReusablePrompt): boolean {
+function isEligibleReusablePrompt(entry: ReusablePrompt): boolean {
   return (
     entry.prompt.trim().length > 0 &&
     !entry.secretEnvironmentId &&

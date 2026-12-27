@@ -17,7 +17,7 @@ const signature = (stat: NodeFS.Stats) => `${stat.dev}:${stat.ino}:${stat.size}:
 const identity = (stat: NodeFS.Stats) => `${stat.dev}:${stat.ino}`;
 
 // sharingd's quarantine marker is a macOS implementation detail, not an AirDrop API.
-export async function isAirDropFile(path: string): Promise<boolean> {
+async function isAirDropFile(path: string): Promise<boolean> {
   const result = await execFileAsync("/usr/bin/xattr", ["-p", "com.apple.quarantine", path], {
     timeout: 2_000,
     maxBuffer: 4096,
