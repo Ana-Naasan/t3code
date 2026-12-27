@@ -85,6 +85,8 @@ export const FORK_TWEAKS: readonly ForkTweakDefinition[] = [
       "apps/web/src/components/sidebar/PipShortcut.tsx",
       "apps/web/src/components/ChatView.tsx",
       "apps/web/src/components/chat/PipDialog.tsx",
+      "apps/web/src/components/chat/MessagesTimeline.tsx",
+      "apps/web/src/assets/pip.svg",
       "apps/web/src/i18n/translations/",
       "apps/mobile/src/i18n/translations/",
       "apps/web/src/hooks/useOpenPip.ts",

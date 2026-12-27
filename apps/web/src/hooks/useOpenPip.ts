@@ -39,6 +39,11 @@ export function useOpenPip() {
   if (!enabled || !canOperate || !environmentId) return null;
   const launch = async (withSource = false) => {
     const before = router.state.location.href;
+    if (active && source && !isThreadPoppedOut(source)) {
+      const { showPipQuestions } = await loadPipDialog();
+      if (router.state.location.href === before) showPipQuestions(source);
+      return;
+    }
     const result = await open({ environmentId, input: { source: "web" } });
     if (result._tag === "Failure" || router.state.location.href !== before) return;
     const ref = scopeThreadRef(environmentId, result.value);

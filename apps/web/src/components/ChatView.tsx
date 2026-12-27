@@ -7,7 +7,9 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { msg, useGT, useMessages, plural, part as gtPart } from "gt-react";
 import { resolveThreadOrigin } from "@t3tools/client-runtime/thread-origin";
 import { useThreadTitle } from "../state/threadTitles";
-import { PipDialog } from "./chat/PipDialog";
+import { isPipThread } from "@t3tools/shared/pip";
+import { useForkTweak } from "~/fork-tweaks/store";
+import { PipDialog, PipWelcome } from "./chat/PipDialog";
 import { ChildThreadApprovals } from "./chat/ChildThreadApprovals";
 import {
   draftRuntimeModeLimitsInstance,
@@ -2249,6 +2251,23 @@ export default function ChatView(props: ChatViewProps) {
     () => (embedded || poppedOut ? undefined : subscribeSnapShotComposerFocus(focusComposerStable)),
     [embedded, poppedOut, focusComposerStable],
   );
+  // FORK:BEGIN pip
+  const pipEnabled = useForkTweak("pip");
+  const inPip =
+    pipEnabled && serverThread !== null && serverThread !== undefined && isPipThread(serverThread);
+  const addPipQuestion = useStableCallback((question: string) => {
+    const composer = composerRef.current;
+    if (!composer?.insertTextAtEnd(question, { ensureLeadingBoundary: true })) {
+      toastManager.add({
+        type: "error",
+        title: gt`Unable to add to chat`,
+        description: gt`The composer is busy; try again once it is ready.`,
+      });
+      return;
+    }
+    scheduleComposerFocusStable();
+  });
+  // FORK:END pip
   const insertArtifactTemplate = (template: CodexArtifactTemplate) => {
     const composer = composerRef.current;
     if (!composer) return;
@@ -4365,6 +4384,7 @@ export default function ChatView(props: ChatViewProps) {
                   onViewportAttach={attachTimelineViewport}
                   onFooterGrow={onTimelineFooterGrowStable}
                   hideEmptyPlaceholder={isDraftHeroState || threadDetailLoading}
+                  emptyPlaceholder={inPip ? <PipWelcome onPick={addPipQuestion} /> : null}
                   emptyPlaceholderInset={composerReservedHeight}
                   topFadeEnabled={!hasTimelineTopBanner}
                   {...(threadHistoryControls === undefined
@@ -4976,7 +4996,9 @@ export default function ChatView(props: ChatViewProps) {
         <ThreadHandoffFollower shell={activeThreadShell} />
       )}
       {/* FORK:BEGIN pip */}
-      {!embedded && !backgroundThread && !poppedOut && <PipDialog threadKey={activeThreadKey} />}
+      {!embedded && !backgroundThread && !poppedOut && (
+        <PipDialog threadKey={activeThreadKey} onPick={addPipQuestion} />
+      )}
       {/* FORK:END pip */}
       <ThreadVisitWatermark threadRef={routeThreadRef} />
       <ExpandedImageDialogHost

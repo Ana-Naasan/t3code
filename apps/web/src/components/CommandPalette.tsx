@@ -141,6 +141,7 @@ import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useAtomQueryRunner } from "../state/use-atom-query-runner";
 import { useScratchProject } from "../hooks/useScratchProject";
 import { useWorkflowEnvironmentIds } from "./workflows/useWorkflowEnvironmentIds";
+import pipAvatar from "~/assets/pip.svg";
 import { useOpenPip } from "../hooks/useOpenPip";
 import { useStartTriage } from "../hooks/useStartTriage";
 import { pickTriageEnvironment } from "@t3tools/client-runtime/state/triage-target";
@@ -1670,7 +1671,7 @@ function OpenCommandPaletteDialog(props: {
       value: "action:pip",
       title: gt`Ask Pip`,
       searchTerms: ["pip", "all projects", "assistant"],
-      icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
+      icon: <img src={pipAvatar} alt="" className="size-6" />,
       run: () => pip.launch(),
     });
     if (pip.active === false) {
@@ -1679,7 +1680,7 @@ function OpenCommandPaletteDialog(props: {
         value: "action:pip-context",
         title: gt`Ask Pip about this thread`,
         searchTerms: ["pip", "context"],
-        icon: <MessageSquareDashedIcon className={ITEM_ICON_CLASS} />,
+        icon: <img src={pipAvatar} alt="" className="size-6" />,
         run: () => pip.launch(true),
       });
     }
