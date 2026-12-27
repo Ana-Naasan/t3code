@@ -15,6 +15,8 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { buildThreadRouteParams } from "~/threadRoutes";
 import { useThreadRouteRef } from "./useThreadRouteTarget";
 
+const loadPipDialog = () => import("~/components/chat/PipDialog");
+
 export function useOpenPip() {
   const enabled = useForkTweak("pip");
   const router = useRouter();
@@ -43,7 +45,7 @@ export function useOpenPip() {
     if (withSource && source) {
       const thread = readThreadShell(source);
       if (thread && !isPipThread(thread)) {
-        const { showPipDialog } = await import("~/components/chat/PipDialog");
+        const { showPipDialog } = await loadPipDialog();
         if (router.state.location.href !== before) return;
         useComposerDraftStore
           .getState()
