@@ -8,7 +8,17 @@ import { AsyncResult } from "effect/reactivity";
 import { isSkillReloadCommand } from "@t3tools/client-runtime/providerSkills";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { saveMobilePreferences } from "../../state/preferences";
+// FORK:BEGIN smart-stash
+import {
+  MAX_VISIBLE_REUSABLE_PROMPTS,
+  canSaveReusablePrompt,
+  rankReusablePrompts,
+  recordReusablePromptUse,
+  removeReusablePrompt,
+  saveReusablePrompt,
+} from "@t3tools/client-runtime/smart-stash";
+import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
+// FORK:END smart-stash
 import { useAtomValue } from "@effect/atom-react";
 import { clampFileAttachmentUploadBytes } from "@t3tools/client-runtime/state/attachments";
 import { pastedTextDisposition, replaceTextSelection } from "@t3tools/client-runtime/text-paste";
@@ -41,7 +51,7 @@ import {
   useState,
   type RefObject,
 } from "react";
-import { Keyboard, Platform, View } from "react-native";
+import { Keyboard, Platform, Pressable, ScrollView, View } from "react-native";
 import { composerImageGallery } from "../../lib/composerImageGallery";
 import { filePreviewGallery } from "../../lib/filePreviewGallery";
 import { FilePreviewModal, type FilePreviewSource } from "../../components/ui/FilePreviewModal";
@@ -546,6 +556,15 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
   const showingAudioHint = useRef(false);
   const closeInspectorSheet = use(InspectorSheetContext);
   const savePreferences = useAtomCommand(saveMobilePreferences);
+  // FORK:BEGIN smart-stash
+  const preferencesResult = useAtomValue(mobilePreferencesAtom);
+  const smartStashEnabled = AsyncResult.isSuccess(preferencesResult)
+    ? preferencesResult.value.smartStashEnabled !== false
+    : true;
+  const savedReusablePrompts = AsyncResult.isSuccess(preferencesResult)
+    ? (preferencesResult.value.smartStashPrompts ?? [])
+    : [];
+  // FORK:END smart-stash
   const maxAudioBytes =
     props.serverConfig?.environment.capabilities.fileAttachments?.maxUploadBytes;
   const acceptsAudio =
@@ -983,6 +1002,28 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
       />
     ) : null;
 
+  // FORK:BEGIN smart-stash
+  const canShowSmartStash =
+    smartStashEnabled &&
+    !isEditorLocked &&
+    props.canOperateThread &&
+    queuedEdit === null &&
+    !isRecordingDictation &&
+    !showDictationLevel &&
+    !modelUnavailable &&
+    !showsCommandMenu;
+  const reusablePrompts = canShowSmartStash
+    ? rankReusablePrompts(savedReusablePrompts).slice(0, MAX_VISIBLE_REUSABLE_PROMPTS)
+    : [];
+  const hasNonTextDraftState = hasEditingAttachments || (draftContext?.records.length ?? 0) > 0;
+  const showSavedPromptChips =
+    canShowSmartStash && draftMessage.length === 0 && reusablePrompts.length > 0;
+  const showSavePromptChip =
+    canShowSmartStash &&
+    draftMessage.length > 0 &&
+    canSaveReusablePrompt(savedReusablePrompts, draftMessage, hasNonTextDraftState);
+  // FORK:END smart-stash
+
   return (
     <Animated.View
       onLayout={(event) => props.onHeightChange?.(event.nativeEvent.layout.height)}
@@ -1087,6 +1128,85 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           />
         ) : null}
 
+        {/* FORK:BEGIN smart-stash */}
+        {showSavedPromptChips || showSavePromptChip ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            accessibilityLabel={gt`Saved prompts`}
+            className="mb-1.5"
+            contentContainerClassName="flex-row items-center gap-1.5 px-1"
+          >
+            {showSavedPromptChips
+              ? reusablePrompts.map((entry) => (
+                  <Pressable
+                    key={entry.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={entry.prompt}
+                    accessibilityHint={gt`Tap to insert, long-press to remove`}
+                    className="max-w-[180px] rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-70"
+                    onPress={() => {
+                      if (getComposerDraftSnapshot(composerDraftKey).text !== "") return;
+                      onChangeDraftMessage(entry.prompt);
+                      void savePreferences({
+                        transform: (current) => ({
+                          smartStashPrompts: recordReusablePromptUse(
+                            current.smartStashPrompts ?? [],
+                            entry.id,
+                          ),
+                        }),
+                      });
+                    }}
+                    onLongPress={() => {
+                      void savePreferences({
+                        transform: (current) => ({
+                          smartStashPrompts: removeReusablePrompt(
+                            current.smartStashPrompts ?? [],
+                            entry.id,
+                          ),
+                        }),
+                      });
+                    }}
+                  >
+                    <Text numberOfLines={1} className="text-xs text-foreground">
+                      {entry.prompt}
+                    </Text>
+                  </Pressable>
+                ))
+              : null}
+            {showSavePromptChip ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={gt`Save prompt`}
+                className="rounded-full border border-border bg-surface px-2.5 py-1 active:opacity-70"
+                onPress={() => {
+                  const snapshot = getComposerDraftSnapshot(composerDraftKey);
+                  if (
+                    snapshot.attachments.length > 0 ||
+                    (snapshot.context?.records.length ?? 0) > 0
+                  )
+                    return;
+                  const id = `prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                  void savePreferences({
+                    transform: (current) => ({
+                      smartStashPrompts: saveReusablePrompt(
+                        current.smartStashPrompts ?? [],
+                        snapshot.text,
+                        id,
+                      ),
+                    }),
+                  });
+                }}
+              >
+                <Text numberOfLines={1} className="text-xs text-foreground-muted">
+                  {gt`Save prompt`}
+                </Text>
+              </Pressable>
+            ) : null}
+          </ScrollView>
+        ) : null}
+        {/* FORK:END smart-stash */}
         <ComposerSurface
           animateLayout={false}
           style={{

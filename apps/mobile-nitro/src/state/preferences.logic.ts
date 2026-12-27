@@ -9,6 +9,12 @@ import {
 } from "@t3tools/client-runtime/pull-request-list";
 import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
 import { readSearchQueryHistory } from "@t3tools/client-runtime/search-query-history";
+// FORK:BEGIN smart-stash
+import {
+  decodeSavedReusablePrompts,
+  SavedReusablePrompt,
+} from "@t3tools/client-runtime/smart-stash";
+// FORK:END smart-stash
 import {
   EnvironmentId,
   IssueInvolvement,
@@ -259,6 +265,10 @@ const Preferences = Schema.Struct({
   followUpBehavior: FollowUpBehavior,
   reviewDefaultSection: ReviewDefaultSection,
   composerEnterBehavior: ComposerEnterBehavior,
+  // FORK:BEGIN smart-stash
+  smartStashEnabled: Schema.Boolean,
+  smartStashPrompts: Schema.Array(SavedReusablePrompt),
+  // FORK:END smart-stash
   projectGroupingMode: SidebarProjectGroupingMode,
   threadListFilters: ThreadListFilters,
   /** Recent Chats searches, newest first, as apps/mobile saves them. */
@@ -330,6 +340,10 @@ export const DEFAULT_PREFERENCES: Preferences = {
   followUpBehavior: "steer",
   reviewDefaultSection: "branch-range",
   composerEnterBehavior: "send",
+  // FORK:BEGIN smart-stash
+  smartStashEnabled: true,
+  smartStashPrompts: [],
+  // FORK:END smart-stash
   projectGroupingMode: "repository",
   threadListFilters: { environmentId: null, projectKey: null },
   threadSearchHistory: [],
@@ -478,6 +492,10 @@ export function decodePreferences(raw: string | undefined): Preferences {
       record.composerEnterBehavior,
       DEFAULT_PREFERENCES.composerEnterBehavior,
     ),
+    // FORK:BEGIN smart-stash
+    smartStashEnabled: boolOr(record.smartStashEnabled, DEFAULT_PREFERENCES.smartStashEnabled),
+    smartStashPrompts: decodeSavedReusablePrompts(record.smartStashPrompts),
+    // FORK:END smart-stash
     projectGroupingMode: fieldOr(
       SidebarProjectGroupingMode,
       record.projectGroupingMode,

@@ -167,3 +167,9 @@ export const START_FILE_DRAG_CHANNEL = "desktop:start-file-drag";
 export const IS_CUSTOM_FRONTEND_CHANNEL = "desktop:is-custom-frontend";
 export const RESTORE_BUNDLED_FRONTEND_CHANNEL = "desktop:restore-bundled-frontend";
 export const CHOOSE_CUSTOM_FRONTEND_CHANNEL = "desktop:choose-custom-frontend";
+
+// FORK:BEGIN air-drop
+export const AIR_DROP_COMMAND_CHANNEL = "desktop:air-drop-command";
+export const AIR_DROP_READ_CHANNEL = "desktop:air-drop-read";
+export const AIR_DROP_STATE_CHANNEL = "desktop:air-drop-state";
+// FORK:END air-drop

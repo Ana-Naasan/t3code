@@ -16,6 +16,7 @@ import {
   ImageIcon,
   KeyRoundIcon,
   PaperclipIcon,
+  RadioIcon,
   PlayIcon,
   XIcon,
 } from "lucide-react";
@@ -851,7 +852,13 @@ export function ComposerAttachButton({
   onOpenPicker,
   onPickFolder,
   onAddSecret,
+  airDrop,
 }: {
+  // FORK:BEGIN air-drop
+  readonly airDrop?:
+    | { receiving: boolean; start: () => Promise<void>; stop: () => void }
+    | undefined;
+  // FORK:END air-drop
   readonly onOpenPicker: () => void;
   /** Present when a folder can be attached; the button then opens a menu. */
   readonly onPickFolder?: (() => void) | undefined;
@@ -860,8 +867,13 @@ export function ComposerAttachButton({
 }) {
   const gt = useGT();
   // The clip's weight sits in its upper loop; 1px down reads as centered on the row.
-  const icon = <PaperclipIcon className="translate-y-px" />;
-  if (onPickFolder === undefined && onAddSecret === undefined) {
+  // FORK:BEGIN air-drop
+  const icon = airDrop?.receiving ? (
+    <RadioIcon aria-label={gt`Receiving AirDrop`} />
+  ) : (
+    <PaperclipIcon className="translate-y-px" />
+  );
+  if (onPickFolder === undefined && onAddSecret === undefined && airDrop === undefined) {
     return (
       <SharedTooltipTrigger
         render={
@@ -884,12 +896,16 @@ export function ComposerAttachButton({
       </SharedTooltipTrigger>
     );
   }
-  const label =
-    onAddSecret === undefined
-      ? gt`Attach files or a folder`
-      : onPickFolder === undefined
-        ? gt`Attach files or a secret`
-        : gt`Attach`;
+  // FORK:END air-drop
+  const label = airDrop?.receiving
+    ? gt`Receiving AirDrop`
+    : airDrop !== undefined
+      ? gt`Attach`
+      : onAddSecret === undefined
+        ? gt`Attach files or a folder`
+        : onPickFolder === undefined
+          ? gt`Attach files or a secret`
+          : gt`Attach`;
   return (
     <Menu>
       <SharedTooltipTrigger
@@ -907,6 +923,14 @@ export function ComposerAttachButton({
           <FileIcon />
           <T context="attach menu item, opens a file picker">Files…</T>
         </MenuItem>
+        {/* FORK:BEGIN air-drop */}
+        {airDrop ? (
+          <MenuItem onClick={() => (airDrop.receiving ? airDrop.stop() : void airDrop.start())}>
+            <RadioIcon />
+            {airDrop.receiving ? <T>Stop receiving AirDrop</T> : <T>Receive AirDrop…</T>}
+          </MenuItem>
+        ) : null}
+        {/* FORK:END air-drop */}
         {onPickFolder ? (
           <MenuItem onClick={onPickFolder}>
             <FolderIcon />

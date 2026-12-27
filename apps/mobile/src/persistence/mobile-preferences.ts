@@ -9,6 +9,12 @@ import * as Schema from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import { SavedViewIdentity } from "@t3tools/client-runtime/saved-views";
 import { readSearchQueryHistory } from "@t3tools/client-runtime/search-query-history";
+// FORK:BEGIN smart-stash
+import {
+  decodeSavedReusablePrompts,
+  type SavedReusablePrompt,
+} from "@t3tools/client-runtime/smart-stash";
+// FORK:END smart-stash
 import {
   PullRequestListControls,
   PullRequestSavedView,
@@ -172,6 +178,11 @@ export interface Preferences {
   readonly hostPressureDismissals?: HostPressureDismissals;
   /** Hardware-keyboard Return behavior in the composer. */
   readonly composerEnterBehavior?: ComposerEnterBehavior;
+  // FORK:BEGIN smart-stash
+  /** Unset means on: shows the local reusable prompt shelf above the composer. */
+  readonly smartStashEnabled?: boolean;
+  readonly smartStashPrompts?: ReadonlyArray<SavedReusablePrompt>;
+  // FORK:END smart-stash
   readonly followUpBehavior?: FollowUpBehavior;
   readonly reviewDefaultSection?: ReviewDefaultSection;
   /** Unset means off: haptic ticks stay silent until opted in. */
@@ -297,6 +308,10 @@ function sanitizePreferences(parsed: Preferences): Preferences {
     connectDevicesSeenThrough?: Readonly<Record<string, number>>;
     hostPressureDismissals?: HostPressureDismissals;
     composerEnterBehavior?: ComposerEnterBehavior;
+    // FORK:BEGIN smart-stash
+    smartStashEnabled?: boolean;
+    smartStashPrompts?: ReadonlyArray<SavedReusablePrompt>;
+    // FORK:END smart-stash
     followUpBehavior?: FollowUpBehavior;
     reviewDefaultSection?: ReviewDefaultSection;
     streamingHapticsEnabled?: boolean;
@@ -458,6 +473,14 @@ function sanitizePreferences(parsed: Preferences): Preferences {
   if (parsed.composerEnterBehavior === "send" || parsed.composerEnterBehavior === "newline") {
     preferences.composerEnterBehavior = parsed.composerEnterBehavior;
   }
+  // FORK:BEGIN smart-stash
+  if (typeof parsed.smartStashEnabled === "boolean") {
+    preferences.smartStashEnabled = parsed.smartStashEnabled;
+  }
+  if (Array.isArray(parsed.smartStashPrompts)) {
+    preferences.smartStashPrompts = decodeSavedReusablePrompts(parsed.smartStashPrompts);
+  }
+  // FORK:END smart-stash
   if (parsed.followUpBehavior === "queue" || parsed.followUpBehavior === "steer") {
     preferences.followUpBehavior = parsed.followUpBehavior;
   }

@@ -32,6 +32,46 @@ export const FORK_CORE_TOUCHPOINTS: readonly string[] = [
 /** Register fork customizations here (see fork/README.md for the 3-step guide). */
 export const FORK_TWEAKS: readonly ForkTweakDefinition[] = [
   {
+    id: "air-drop",
+    name: "AirDrop into a draft",
+    description: "Receive AirDrop files for two minutes from the attachment menu on macOS.",
+    author: "MohammadESteitieh",
+    category: "workflow",
+    defaultEnabled: true,
+    specPath: "fork/tweaks/air-drop.md",
+    touchpoints: [
+      "apps/desktop/src/airDrop/",
+      "apps/desktop/src/ipc/",
+      "apps/desktop/src/preload.ts",
+      "packages/contracts/src/ipc.ts",
+      "apps/web/src/components/chat/useAirDrop.ts",
+      "apps/web/src/components/chat/ChatComposer.tsx",
+      "apps/web/src/components/chat/ComposerAttachmentStrip.tsx",
+    ],
+  },
+  // FORK:BEGIN smart-stash
+  {
+    id: "smart-stash",
+    name: "Smart stash",
+    description: "Show reusable saved prompts above the composer.",
+    author: "MohammadESteitieh",
+    category: "workflow",
+    defaultEnabled: true,
+    specPath: "fork/tweaks/smart-stash.md",
+    touchpoints: [
+      "apps/web/src/components/chat/ChatComposer.tsx",
+      "apps/web/src/promptStashStore.ts",
+      "apps/mobile/src/persistence/mobile-preferences.ts",
+      "apps/mobile/src/features/settings/SettingsKeyboardRouteScreen.tsx",
+      "apps/mobile/src/features/threads/ThreadComposer.tsx",
+      "apps/mobile-nitro/src/state/preferences.logic.ts",
+      "apps/mobile-nitro/src/features/settings/PreferencePages.tsx",
+      "apps/mobile-nitro/src/features/thread/Composer.tsx",
+      "packages/client-runtime/src/smartStash.ts",
+    ],
+  },
+  // FORK:END smart-stash
+  {
     id: "phone-pairing",
     name: "Phone pairing",
     description:

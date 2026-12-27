@@ -258,6 +258,48 @@ describe("mobile connection storage", () => {
       }).pipe(Effect.provide(PreferencesLayer)),
   );
 
+  // FORK:BEGIN smart-stash
+  it.effect("sanitizes smart stash prompts and keeps them when toggled off", () =>
+    Effect.gen(function* () {
+      const validPrompt = {
+        id: "prompt-1",
+        prompt: "Run the typecheck and summarize failures.",
+        useCount: 3,
+      } as const;
+      mocks.setPreferencesJson(
+        JSON.stringify({
+          smartStashEnabled: true,
+          smartStashPrompts: [
+            validPrompt,
+            {
+              id: "secret-prompt",
+              prompt: `ghp_${"aB3dEF5gH7jK9mN1pQ2rS4tU6vW8xY0zA".repeat(2).slice(0, 36)}`,
+              useCount: 5,
+            },
+            {
+              id: "",
+              prompt: "Invalid empty id",
+              useCount: 1,
+            },
+          ],
+        }),
+        20,
+      );
+
+      expect(yield* loadPreferences).toEqual({
+        smartStashEnabled: true,
+        smartStashPrompts: [validPrompt],
+      });
+
+      yield* savePreferencesPatch({ smartStashEnabled: false });
+      expect(yield* loadPreferences).toEqual({
+        smartStashEnabled: false,
+        smartStashPrompts: [validPrompt],
+      });
+    }).pipe(Effect.provide(PreferencesLayer)),
+  );
+  // FORK:END smart-stash
+
   it.effect("keeps SQLite authoritative when stale legacy preferences remain", () =>
     Effect.gen(function* () {
       mocks.setPreferencesJson(JSON.stringify({ baseFontSize: 21 }), 30);

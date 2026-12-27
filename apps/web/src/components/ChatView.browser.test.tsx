@@ -1,3 +1,5 @@
+import { resetForkTweak, setForkTweakEnabled } from "~/fork-tweaks/store";
+import { usePromptStashStore } from "~/promptStashStore";
 import {
   scopeProjectRef,
   scopeThreadRef,
@@ -392,6 +394,39 @@ it("a file picked after the phone composer collapses still attaches", async () =
   input!.dispatchEvent(new Event("change", { bubbles: true }));
 
   await expect.element(page.getByRole("img", { name: "picked.png" })).toBeVisible();
+});
+
+it("reuses a saved prompt without consuming it or replacing a draft", async () => {
+  using _environment = installFakeEnvironment([]);
+  const entry = {
+    id: "smart-stash-smoke",
+    createdAt: "2026-01-01T00:00:00.000Z",
+    prompt: "Run the project checks",
+    attachments: [],
+    droppedImageNames: [],
+  };
+  usePromptStashStore.getState().stashEntry(entry);
+  setForkTweakEnabled("smart-stash", true);
+  try {
+    await using _app = await openApp("/");
+    const shortcut = page.getByRole("button", { name: entry.prompt });
+    await expect.element(shortcut).toBeVisible();
+    act(() => setForkTweakEnabled("smart-stash", false));
+    await expect.element(shortcut).not.toBeInTheDocument();
+    act(() => setForkTweakEnabled("smart-stash", true));
+    await expect.element(shortcut).toBeVisible();
+    await shortcut.click();
+    await vi.waitFor(() =>
+      expect(page.getByTestId("composer-editor").element().textContent).toContain(entry.prompt),
+    );
+    expect(usePromptStashStore.getState().entries.some((item) => item.id === entry.id)).toBe(true);
+    await expect.element(shortcut).not.toBeInTheDocument();
+    setForkTweakEnabled("smart-stash", false);
+    await expect.element(shortcut).not.toBeInTheDocument();
+  } finally {
+    usePromptStashStore.getState().takeEntry(entry.id);
+    resetForkTweak("smart-stash");
+  }
 });
 
 it("a stashed prompt ending in a file chip restores with the chip", async () => {

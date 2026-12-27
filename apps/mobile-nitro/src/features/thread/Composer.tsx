@@ -132,7 +132,18 @@ import {
 import { environmentPresentations } from "../../state/environments.ts";
 import { projectEnvironment } from "../../state/projects.ts";
 import { appAtomRegistry } from "../../state/registry.ts";
-import { preferencesAtom, savePreferences } from "../../state/preferences.ts";
+// FORK:BEGIN smart-stash
+import {
+  MAX_VISIBLE_REUSABLE_PROMPTS,
+  canSaveReusablePrompt,
+  rankReusablePrompts,
+  recordReusablePromptUse,
+  removeReusablePrompt,
+  saveReusablePrompt,
+} from "@t3tools/client-runtime/smart-stash";
+import { ChipRow } from "../../ui/MenuChips.tsx";
+import { preferencesAtom, readPreferences, savePreferences } from "../../state/preferences.ts";
+// FORK:END smart-stash
 import { getNativeVoice } from "../../state/voice.ts";
 import { serverEnvironment, useEnvironmentScope } from "../../state/server.ts";
 import { declineForSend } from "../../state/threadRequests.ts";
@@ -684,8 +695,16 @@ export const Composer = memo(function Composer(props: {
   const [handingOff, setHandingOff] = useState(false);
   const [sendInFlight, setSendInFlight] = useState(false);
   const sendInFlightRef = useRef(false);
-  const { followUpBehavior, composerEnterBehavior, rawAudioEnabled, dictationEnabled } =
-    useAtomValue(preferencesAtom);
+  const {
+    followUpBehavior,
+    composerEnterBehavior,
+    rawAudioEnabled,
+    dictationEnabled,
+    // FORK:BEGIN smart-stash
+    smartStashEnabled,
+    smartStashPrompts,
+    // FORK:END smart-stash
+  } = useAtomValue(preferencesAtom);
   // The draft's fitted text height, whether it has its own row above the controls (apps/mobile's
   // expanded editor), and the width it had inline, so a draft that fits there collapses again.
   const [textSize, setTextSize] = useState({
@@ -1849,6 +1868,32 @@ export const Composer = memo(function Composer(props: {
     }),
     [expanded, hasCompactAttachments, editorHeight, rowPadding],
   );
+  // FORK:BEGIN smart-stash
+  const canShowSmartStash =
+    smartStashEnabled &&
+    editable &&
+    canOperate &&
+    queuedEdit === null &&
+    !dictating &&
+    !redirectsApproval &&
+    props.run?.userInput === undefined &&
+    !modelUnavailable &&
+    trigger === null;
+  const reusablePrompts = canShowSmartStash
+    ? rankReusablePrompts(smartStashPrompts).slice(0, MAX_VISIBLE_REUSABLE_PROMPTS)
+    : [];
+  const hasNonTextDraftState =
+    attachments.length > 0 ||
+    keptAttachments.length > 0 ||
+    readComposerDraft(draftKey).records.length > 0;
+  const showSavedPromptChips =
+    canShowSmartStash && draft.length === 0 && reusablePrompts.length > 0;
+  const showSavePromptChip =
+    canShowSmartStash &&
+    draft.length > 0 &&
+    canSaveReusablePrompt(smartStashPrompts, draft, hasNonTextDraftState);
+  // FORK:END smart-stash
+
   return (
     <View
       ref={(view) => {
@@ -1987,6 +2032,88 @@ export const Composer = memo(function Composer(props: {
           {message}
         </Text>
       )}
+      {/* FORK:BEGIN smart-stash */}
+      {showSavedPromptChips || showSavePromptChip ? (
+        <ChipRow inset={12}>
+          {showSavedPromptChips
+            ? reusablePrompts.map((entry) => (
+                <Pressable
+                  key={entry.id}
+                  onPress={() => {
+                    if (draftRef.current !== "") return;
+                    replaceDraft(entry.prompt);
+                    void savePreferences({
+                      smartStashPrompts: recordReusablePromptUse(
+                        readPreferences().smartStashPrompts,
+                        entry.id,
+                      ),
+                    }).catch(() => {});
+                  }}
+                  onLongPress={() => {
+                    void savePreferences({
+                      smartStashPrompts: removeReusablePrompt(
+                        readPreferences().smartStashPrompts,
+                        entry.id,
+                      ),
+                    }).catch(() => {});
+                  }}
+                  layout={{
+                    maxWidth: 180,
+                    height: 30,
+                    paddingLeft: 10,
+                    paddingRight: 10,
+                    justifyContent: "center",
+                    borderWidth: 1,
+                  }}
+                  style={{
+                    background: theme.glassFallback,
+                    borderColor: theme.inputBorder,
+                    cornerRadius: 15,
+                  }}
+                >
+                  <Text fontSize={12} color={theme.foreground} numberOfLines={1}>
+                    {entry.prompt}
+                  </Text>
+                </Pressable>
+              ))
+            : null}
+          {showSavePromptChip ? (
+            <Pressable
+              key="smart-stash-save"
+              onPress={() => {
+                const live = readComposerDraft(draftKey);
+                if (attachments.length > 0 || keptAttachments.length > 0 || live.records.length > 0)
+                  return;
+                const id = `prompt-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+                void savePreferences({
+                  smartStashPrompts: saveReusablePrompt(
+                    readPreferences().smartStashPrompts,
+                    draftRef.current,
+                    id,
+                  ),
+                }).catch(() => {});
+              }}
+              layout={{
+                height: 30,
+                paddingLeft: 10,
+                paddingRight: 10,
+                justifyContent: "center",
+                borderWidth: 1,
+              }}
+              style={{
+                background: theme.glassFallback,
+                borderColor: theme.inputBorder,
+                cornerRadius: 15,
+              }}
+            >
+              <Text fontSize={12} color={theme.muted} numberOfLines={1}>
+                {m(msg("Save prompt"))}
+              </Text>
+            </Pressable>
+          ) : null}
+        </ChipRow>
+      ) : null}
+      {/* FORK:END smart-stash */}
       <ComposerSurface radius={pillRadius}>
         {showAttachmentStrip ? (
           <View layout={{ paddingLeft: 14, paddingRight: 14, paddingTop: 12, paddingBottom: 2 }}>

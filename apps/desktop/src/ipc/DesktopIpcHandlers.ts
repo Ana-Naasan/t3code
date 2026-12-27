@@ -1,3 +1,6 @@
+// FORK:BEGIN air-drop
+import { installAirDrop } from "./methods/airDrop.ts";
+// FORK:END air-drop
 import { copyFile, removeStaleCopies } from "./methods/copyFile.ts";
 import { startFileDrag } from "./methods/fileDrag.ts";
 import * as Effect from "effect/Effect";
@@ -106,6 +109,9 @@ import {
 export const installDesktopIpcHandlers = Effect.fn("desktop.ipc.installHandlers")(function* () {
   const ipc = yield* DesktopIpc.DesktopIpc;
   yield* installNotificationBadge();
+  // FORK:BEGIN air-drop
+  yield* installAirDrop();
+  // FORK:END air-drop
   yield* PreviewIpc.installPreviewEventForwarding();
 
   yield* ipc.handle(AppActivationIpc.setReady);

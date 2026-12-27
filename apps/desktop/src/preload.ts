@@ -1,5 +1,6 @@
 import type {
   DesktopBridge,
+  DesktopAirDropState,
   DesktopPreviewAnnotationVoiceEvent,
   DesktopPreviewFindResultEvent,
   DesktopPreviewOpenLinkEvent,
@@ -320,6 +321,22 @@ contextBridge.exposeInMainWorld("desktopBridge", {
       ipcRenderer.removeListener(IpcChannels.MENU_ACTION_CHANNEL, wrappedListener);
     };
   },
+  // FORK:BEGIN air-drop
+  ...(clientPlatform === "darwin"
+    ? {
+        airDrop: {
+          command: (command) => ipcRenderer.invoke(IpcChannels.AIR_DROP_COMMAND_CHANNEL, command),
+          read: (input) => ipcRenderer.invoke(IpcChannels.AIR_DROP_READ_CHANNEL, input),
+          onChange: (listener) => {
+            const receive = (_event: Electron.IpcRendererEvent, state: DesktopAirDropState) =>
+              listener(state);
+            ipcRenderer.on(IpcChannels.AIR_DROP_STATE_CHANNEL, receive);
+            return () => ipcRenderer.off(IpcChannels.AIR_DROP_STATE_CHANNEL, receive);
+          },
+        } satisfies NonNullable<DesktopBridge["airDrop"]>,
+      }
+    : {}),
+  // FORK:END air-drop
   onSnapShotEvent: (listener) => {
     const wrappedListener = (_event: Electron.IpcRendererEvent, event: unknown) => {
       if (!isSnapShotEvent(event)) return;

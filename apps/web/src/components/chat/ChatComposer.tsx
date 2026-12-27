@@ -1,3 +1,11 @@
+// FORK:BEGIN air-drop
+import { useAirDrop } from "./useAirDrop";
+// FORK:END air-drop
+// FORK:BEGIN smart-stash
+import { useForkTweak } from "~/fork-tweaks/store";
+import { rankReusablePrompts } from "@t3tools/client-runtime/smart-stash";
+import { usePromptStashStore } from "~/promptStashStore";
+// FORK:END smart-stash
 import { copySnapshot } from "./copySnapshot";
 import { composerRequiresModifier } from "@t3tools/client-runtime/composer-shortcut-context";
 import { voiceMessageDuration } from "@t3tools/shared/speech";
@@ -3254,6 +3262,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const expandMobileComposerStable = useStableCallback(expandMobileComposer);
 
   // Escape dismisses the suggestion so Tab moves focus again.
+  // FORK:BEGIN smart-stash
+  const smartStashEnabled = useForkTweak("smart-stash");
+  // FORK:END smart-stash
   const { suggestion: promptSuggestion, dismiss: dismissPromptSuggestion } = usePromptSuggestion(
     environmentId,
     activeThread,
@@ -3387,6 +3398,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           }
         : null,
   });
+  // FORK:BEGIN smart-stash
+  const reusablePrompts = rankReusablePrompts(stashQueue).slice(0, 4);
+  // FORK:END smart-stash
   const hasBlockingComposerTopDrawer = pendingUserInputs.length > 0;
   const composerControlsCollapsed = isComposerCollapsedMobile;
   // The collapsed mobile web composer keeps a second controls row inside the card.
@@ -3877,6 +3891,21 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       createLocalFileFallbackPathResolver,
       insertLocalFileFallbackPaths: insertLocalFileFallbackPathsStable,
     });
+
+  // FORK:BEGIN air-drop
+  const airDrop = useAirDrop({
+    targetKey: attachmentTargetKey,
+    available:
+      !hiddenThread &&
+      canOperateThread &&
+      !projectSelectionRequired &&
+      !speechInput.freezesEditor &&
+      !activePendingProgress &&
+      pendingUserInputs.length === 0 &&
+      !isEditingQueuedMessage,
+    stage: stageComposerAttachments,
+  });
+  // FORK:END air-drop
 
   const addComposerAttachmentsAndFocus = (files: File[]) => {
     if (speechInput.freezesEditor) return;
@@ -4962,6 +4991,9 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
     showComposerAttachAction && !speechInput.freezesEditor ? (
       <ComposerAttachButton
         onOpenPicker={() => composerAttachInputRef.current?.click()}
+        // FORK:BEGIN air-drop
+        airDrop={airDrop.available ? airDrop : undefined}
+        // FORK:END air-drop
         onPickFolder={canPickLocalFolder ? pickComposerFolderStable : undefined}
         onAddSecret={
           canStorePastedSecrets && !requiresSelections ? () => openAddSecret() : undefined
@@ -5101,6 +5133,45 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
           onPickFiles={addComposerAttachmentsAndFocus}
         />
       ) : null}
+      {/* FORK:BEGIN smart-stash */}
+      {smartStashEnabled &&
+        reusablePrompts.length > 0 &&
+        canOperateThread &&
+        !hiddenThread &&
+        !composerControlsHidden &&
+        !isEditingQueuedMessage &&
+        !isComposerApprovalState &&
+        !speechInput.freezesEditor &&
+        environmentUnavailable === null &&
+        prompt.length === 0 &&
+        !activePendingProgress &&
+        pendingUserInputs.length === 0 &&
+        !voiceInputActive &&
+        !projectSelectionRequired &&
+        !showProviderUnavailable && (
+          <div className="flex gap-1 overflow-x-auto px-1 py-1" aria-label={gt`Stashed prompts`}>
+            {reusablePrompts.map((entry) => (
+              <Button
+                key={entry.id}
+                type="button"
+                variant="outline"
+                size="compact"
+                title={entry.prompt}
+                onClick={() => {
+                  if (promptRef.current === "") {
+                    applyPromptReplacementStable(0, 0, entry.prompt);
+                    usePromptStashStore.getState().recordReuse(entry.id);
+                  }
+                }}
+              >
+                <span className="max-w-40 truncate" dir="auto">
+                  {entry.prompt}
+                </span>
+              </Button>
+            ))}
+          </div>
+        )}
+      {/* FORK:END smart-stash */}
       <div className="relative">
         <div
           data-chat-composer-main-surface="true"

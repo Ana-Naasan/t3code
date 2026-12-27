@@ -1149,7 +1149,36 @@ export const DesktopAppleSpeechTranscribeInputSchema = Schema.Struct({
 export const SystemSettingsPaneSchema = Schema.Literals(["full-disk-access"]);
 export type SystemSettingsPane = typeof SystemSettingsPaneSchema.Type;
 
+// FORK:BEGIN air-drop
+export const DesktopAirDropState = Schema.Struct({
+  sessionId: Schema.NullOr(Schema.String),
+  expiresAt: Schema.NullOr(Schema.Number),
+  files: Schema.Array(
+    Schema.Struct({ id: Schema.String, name: Schema.String, sizeBytes: Schema.Number }),
+  ),
+  error: Schema.NullOr(Schema.Literals(["unavailable", "too-large", "too-many"])),
+});
+export type DesktopAirDropState = typeof DesktopAirDropState.Type;
+export const DesktopAirDropCommand = Schema.Union([
+  Schema.Struct({ action: Schema.Literal("start"), sessionId: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("stop"), sessionId: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literal("acknowledge"),
+    sessionId: Schema.String,
+    id: Schema.String,
+  }),
+]);
+export type DesktopAirDropCommand = typeof DesktopAirDropCommand.Type;
+// FORK:END air-drop
+
 export interface DesktopBridge {
+  // FORK:BEGIN air-drop
+  readonly airDrop?: {
+    command: (command: DesktopAirDropCommand) => Promise<DesktopAirDropState>;
+    read: (input: { sessionId: string; id: string }) => Promise<Uint8Array>;
+    onChange: (listener: (state: DesktopAirDropState) => void) => () => void;
+  };
+  // FORK:END air-drop
   isCustomFrontend?: () => boolean;
   restoreBundledFrontend?: () => Promise<void>;
   chooseCustomFrontend?: () => Promise<void>;

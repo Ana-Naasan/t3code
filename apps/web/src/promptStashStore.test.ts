@@ -98,6 +98,14 @@ describe("promptStashStore", () => {
     resetPromptStashStore();
   });
 
+  it("records reuse without removing the saved entry", () => {
+    const store = usePromptStashStore.getState();
+    store.stashEntry(makeEntry({ id: "reusable" }));
+    store.recordReuse("reusable");
+    store.recordReuse("reusable");
+    expect(usePromptStashStore.getState().entries).toMatchObject([{ id: "reusable", useCount: 2 }]);
+  });
+
   // regression: #4787 stashed prompts were lost when switching providers
   it("distinguishes a memory-only write (written, not durable) from a failed one", () => {
     const store = usePromptStashStore.getState();

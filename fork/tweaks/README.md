@@ -8,3 +8,5 @@ All custom tweaks live behind runtime toggles in **Settings → Fork Tweaks** an
 | `browser-completion` | Browser activity titles | @MohammadESteitieh | On      | [Spec](./browser-completion.md) |
 | `chat-math`          | Chat equations          | @MohammadESteitieh | On      | [Spec](./chat-math.md)          |
 | `side-browser`       | Dock browser previews   | @MohammadESteitieh | On      | [Spec](./side-browser.md)       |
+| `smart-stash`        | Smart stash             | @MohammadESteitieh | On      | [Spec](./smart-stash.md)        |
+| `air-drop`           | AirDrop into a draft    | MohammadESteitieh  | true    | [Spec](./air-drop.md)           |

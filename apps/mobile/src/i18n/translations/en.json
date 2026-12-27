@@ -7086,5 +7086,10 @@
   "35191466396e93e0": ["+", ["percent"], "% now"],
   "eb1790e015a8b351": ["+", ["percent"], "% Resets momentarily"],
   "8e371011c030c973": ["+", ["percent"], "% in ", ["duration"]],
-  "69b9a667f6add019": ["Reference in ", ["source"]]
+  "69b9a667f6add019": ["Reference in ", ["source"]],
+  "a89b6e599931c7fc": "Smart stash",
+  "6da1913aa0884469": "Saved prompts",
+  "efda4b6c6d3d8eaf": "Show saved reusable prompts above the composer. Saved prompts are kept when hidden.",
+  "36dbf313e95240ff": "Save prompt",
+  "330489030ce37014": "Tap to insert, long-press to remove"
 }

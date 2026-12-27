@@ -143,9 +143,48 @@ describe("decodePreferences", () => {
       resizeImageAttachments: false,
       openThreadsAtLastUserMessage: true,
       usageLimitsShowUsed: true,
+      // FORK:BEGIN smart-stash
+      smartStashEnabled: false,
+      smartStashPrompts: [
+        {
+          id: "prompt-1",
+          prompt: "Summarize the diff and list risks.",
+          useCount: 2,
+        },
+      ],
+      // FORK:END smart-stash
     } as const;
     expect(decodePreferences(encodePreferences(preferences))).toEqual(preferences);
   });
+
+  // FORK:BEGIN smart-stash
+  it("defaults smart stash enabled and drops invalid or secret saved prompts", () => {
+    expect(DEFAULT_PREFERENCES.smartStashEnabled).toBe(true);
+    expect(DEFAULT_PREFERENCES.smartStashPrompts).toEqual([]);
+
+    const validPrompt = {
+      id: "prompt-1",
+      prompt: "Check lint and tests for touched files.",
+      useCount: 4,
+    };
+    const decoded = decodePreferences(
+      JSON.stringify({
+        smartStashEnabled: false,
+        smartStashPrompts: [
+          validPrompt,
+          {
+            id: "secret-1",
+            prompt: `ghp_${"aB3dEF5gH7jK9mN1pQ2rS4tU6vW8xY0zA".repeat(2).slice(0, 36)}`,
+            useCount: 9,
+          },
+          { id: "bad", prompt: "   ", useCount: 0 },
+        ],
+      }),
+    );
+    expect(decoded.smartStashEnabled).toBe(false);
+    expect(decoded.smartStashPrompts).toEqual([validPrompt]);
+  });
+  // FORK:END smart-stash
 });
 
 describe("appearance helpers", () => {

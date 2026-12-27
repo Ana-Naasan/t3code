@@ -7542,5 +7542,10 @@
   "35191466396e93e0": ["+", ["percent"], "% agora"],
   "eb1790e015a8b351": ["+", ["percent"], "% Renova em instantes"],
   "8e371011c030c973": ["+", ["percent"], "% em ", ["duration"]],
-  "69b9a667f6add019": ["Referência em ", ["source"]]
+  "69b9a667f6add019": ["Referência em ", ["source"]],
+  "a89b6e599931c7fc": "Smart stash",
+  "6da1913aa0884469": "Prompts salvos",
+  "efda4b6c6d3d8eaf": "Mostrar prompts reutilizáveis salvos acima do editor de mensagens. Os prompts salvos são mantidos quando ocultos.",
+  "36dbf313e95240ff": "Salvar prompt",
+  "330489030ce37014": "Toque para inserir, mantenha pressionado para remover"
 }

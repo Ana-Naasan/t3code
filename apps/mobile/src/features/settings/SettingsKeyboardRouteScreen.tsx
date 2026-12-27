@@ -15,6 +15,9 @@ import { useAtomCommand } from "../../state/use-atom-command";
 import { ListChoiceRow as SettingsChoiceRow } from "../../components/ui/ListChoiceRow";
 import { SettingsScreen } from "./components/SettingsScreen";
 import { SettingsSection } from "./components/SettingsSection";
+// FORK:BEGIN smart-stash
+import { SettingsSwitchRow } from "./components/SettingsSwitchRow";
+// FORK:END smart-stash
 
 const SEND_MODIFIER = Platform.OS === "android" ? "Ctrl" : "Command";
 
@@ -45,6 +48,11 @@ export function SettingsKeyboardRouteScreen() {
   const selectedBehavior = AsyncResult.isSuccess(preferencesResult)
     ? (preferencesResult.value.composerEnterBehavior ?? DEFAULT_COMPOSER_ENTER_BEHAVIOR)
     : null;
+  // FORK:BEGIN smart-stash
+  const smartStashEnabled = AsyncResult.isSuccess(preferencesResult)
+    ? preferencesResult.value.smartStashEnabled !== false
+    : true;
+  // FORK:END smart-stash
 
   return (
     <SettingsScreen title={gt`Keyboard`}>
@@ -73,6 +81,19 @@ export function SettingsKeyboardRouteScreen() {
         <Text className="px-2 text-sm text-foreground-muted">
           <T>Applies to the composer when a hardware keyboard is connected.</T>
         </Text>
+        {/* FORK:BEGIN smart-stash */}
+        <SettingsSection title={gt`Smart stash`}>
+          <SettingsSwitchRow
+            label={gt`Saved prompts`}
+            subtitle={gt`Show saved reusable prompts above the composer. Saved prompts are kept when hidden.`}
+            value={smartStashEnabled}
+            disabled={!preferencesReady}
+            onValueChange={(value) => {
+              void savePreferences({ smartStashEnabled: value });
+            }}
+          />
+        </SettingsSection>
+        {/* FORK:END smart-stash */}
       </ScrollView>
     </SettingsScreen>
   );

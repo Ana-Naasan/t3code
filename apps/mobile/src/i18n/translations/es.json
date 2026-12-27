@@ -7578,5 +7578,10 @@
   "35191466396e93e0": ["+", ["percent"], " % ahora"],
   "eb1790e015a8b351": ["+", ["percent"], " % Se restablece en un momento"],
   "8e371011c030c973": ["+", ["percent"], " % en ", ["duration"]],
-  "69b9a667f6add019": ["Referencia en ", ["source"]]
+  "69b9a667f6add019": ["Referencia en ", ["source"]],
+  "a89b6e599931c7fc": "Smart stash",
+  "6da1913aa0884469": "Prompts guardados",
+  "efda4b6c6d3d8eaf": "Mostrar prompts reutilizables guardados encima del cuadro de mensaje. Los prompts guardados se conservan al ocultarlos.",
+  "36dbf313e95240ff": "Guardar prompt",
+  "330489030ce37014": "Toca para insertar, mantén pulsado para quitar"
 }

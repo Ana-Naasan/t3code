@@ -7598,5 +7598,10 @@
   "35191466396e93e0": ["+", ["percent"], " % maintenant"],
   "eb1790e015a8b351": ["+", ["percent"], " % Réinitialisation imminente"],
   "8e371011c030c973": ["+", ["percent"], " % dans ", ["duration"]],
-  "69b9a667f6add019": ["Référence dans ", ["source"]]
+  "69b9a667f6add019": ["Référence dans ", ["source"]],
+  "a89b6e599931c7fc": "Smart stash",
+  "6da1913aa0884469": "Prompts enregistrés",
+  "efda4b6c6d3d8eaf": "Afficher les prompts réutilisables enregistrés au-dessus de la zone de saisie. Les prompts enregistrés sont conservés lorsqu’ils sont masqués.",
+  "36dbf313e95240ff": "Enregistrer le prompt",
+  "330489030ce37014": "Touchez pour insérer, appui long pour retirer"
 }

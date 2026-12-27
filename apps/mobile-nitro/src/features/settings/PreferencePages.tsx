@@ -58,6 +58,20 @@ export function KeyboardScreen() {
         ))}
       </GroupedSection>
       <Note>{m(msg("Applies to the composer when a hardware keyboard is connected."))}</Note>
+      {/* FORK:BEGIN smart-stash */}
+      <GroupedSection title={m(msg("Smart stash"))}>
+        <ToggleRow
+          title={m(msg("Saved prompts"))}
+          description={m(
+            msg(
+              "Show saved reusable prompts above the composer. Saved prompts are kept when hidden.",
+            ),
+          )}
+          value={preferences.smartStashEnabled}
+          onChange={(value) => void savePreferences({ smartStashEnabled: value })}
+        />
+      </GroupedSection>
+      {/* FORK:END smart-stash */}
       <GroupedSection title={m(msg("Shortcuts"))}>
         <ActionRow
           icon="command"

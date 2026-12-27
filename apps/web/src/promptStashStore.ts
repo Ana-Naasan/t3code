@@ -26,6 +26,9 @@ const StashEntrySchema = Schema.Struct({
   id: Schema.String,
   createdAt: Schema.String,
   prompt: Schema.String,
+  // FORK:BEGIN smart-stash
+  useCount: Schema.optionalKey(Schema.Number),
+  // FORK:END smart-stash
   secretEnvironmentId: Schema.optionalKey(EnvironmentId),
   attachments: Schema.Array(PersistedComposerImageAttachment),
   files: Schema.optionalKey(Schema.Array(PersistedComposerFileAttachment)),
@@ -239,6 +242,9 @@ function latestEntries(
 
 interface PromptStashStoreState {
   entries: ReadonlyArray<PromptStashEntry>;
+  // FORK:BEGIN smart-stash
+  recordReuse: (entryId: string) => void;
+  // FORK:END smart-stash
   stashEntry: (entry: PromptStashEntry) => {
     /** True when the stash already holds MAX_STASH_ENTRIES; nothing was written. */
     full: boolean;
@@ -263,6 +269,15 @@ interface PromptStashStoreState {
 
 export const usePromptStashStore = create<PromptStashStoreState>()((set, get) => ({
   entries: [],
+  // FORK:BEGIN smart-stash
+  recordReuse: (entryId) => {
+    const entries = latestEntries(get().entries);
+    const nextEntries = entries.map((entry) =>
+      entry.id === entryId ? { ...entry, useCount: (entry.useCount ?? 0) + 1 } : entry,
+    );
+    if (persistEntries(nextEntries).written) set(() => ({ entries: nextEntries }));
+  },
+  // FORK:END smart-stash
   stashEntry: (entry) => {
     const currentEntries = latestEntries(get().entries);
     // Never discard a stashed prompt to make room; the user decides what to remove.
