@@ -77,6 +77,9 @@ import * as EnvironmentSupervisor from "../connection/supervisor.ts";
 import * as EnvironmentThreads from "./environmentThreads.ts";
 import * as ThreadCommandQueue from "./threadCommandQueue.ts";
 import * as ThreadShellUpdates from "./threadShellUpdates.ts";
+// FORK:BEGIN resource-warnings
+import { sendHostPressure } from "../operations/hostPressureThread.ts";
+// FORK:END resource-warnings
 import { openPip } from "../operations/pip.ts";
 import { bumpMcpGatewayRevision } from "./mcpGatewayRevision.ts";
 
@@ -259,6 +262,17 @@ export function createThreadEnvironmentAtoms<R, E>(
   ) =>
     mcpNoticeSignedInFamily(JSON.stringify([mcpSignInKey(environmentId, input), input.noticeAt]));
   const sent = {
+    // FORK:BEGIN resource-warnings
+    sendHostPressure: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:send-host-pressure",
+      execute: sendHostPressure,
+      scheduler,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId }) => `pressure:${environmentId}`,
+      },
+    }),
+    // FORK:END resource-warnings
     // FORK:BEGIN pip
     openPip: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:open-pip",

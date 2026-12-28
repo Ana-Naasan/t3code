@@ -11,3 +11,4 @@ All custom tweaks live behind runtime toggles in **Settings → Fork Tweaks** an
 | `smart-stash`        | Smart stash             | @MohammadESteitieh | On      | [Spec](./smart-stash.md)        |
 | `air-drop`           | AirDrop into a draft    | @MohammadESteitieh | On      | [Spec](./air-drop.md)           |
 | `pip`                | Pip                     | @MohammadESteitieh | On      | [Spec](./pip.md)                |
+| `resource-warnings`  | Send resource warnings  | @MohammadESteitieh | On      | [Spec](./resource-warnings.md)  |

@@ -12,8 +12,12 @@ import {
   shownHostPressureKinds,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
 import { hostReportsMoveBlockers, threadCanMoveNow } from "@t3tools/client-runtime/state/peerLinks";
-import { isAtomCommandInterrupted } from "@t3tools/client-runtime/state/runtime";
 import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
+import {
+  AuthOrchestrationOperateScope,
   type EnvironmentId,
   HOST_PRESSURE_KINDS,
   type HostPressure,
@@ -24,7 +28,7 @@ import {
 } from "@t3tools/contracts";
 import { formatBytes } from "@t3tools/shared/formatBytes";
 import { AsyncResult } from "effect/reactivity";
-import { useGT, useMessages } from "gt-react-native";
+import { msg, useGT, useMessages } from "gt-react-native";
 import { createContext, use, useState } from "react";
 import { Pressable, ScrollView, View, useWindowDimensions } from "react-native";
 
@@ -36,6 +40,9 @@ import { useQuietThreadShell, useServerConfigs } from "../../state/entities";
 import { orchestrationEnvironment } from "../../state/orchestration";
 import { mobilePreferencesAtom, saveMobilePreferences } from "../../state/preferences";
 import { environmentPresentations } from "../../state/presentation";
+import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
+import { threadEnvironment } from "../../state/threads";
 import { useCanMoveThreads } from "../../state/threadHandoff";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { hostPressureAgentUsage } from "./hostPressureAgentUsage";
@@ -222,6 +229,7 @@ function SingleMachineDetails(props: {
         </View>
       ))}
       <AgentRows entry={props.entry} onOpenThread={props.onOpenThread} />
+      <SendToThread entry={props.entry} onOpenThread={props.onOpenThread} />
     </>
   );
 }
@@ -267,11 +275,53 @@ function MachinesDetails(props: {
             </AppText>
           ) : null}
           <AgentRows entry={entry} onOpenThread={props.onOpenThread} />
+          <SendToThread entry={entry} onOpenThread={props.onOpenThread} />
         </View>
       ))}
     </>
   );
 }
+
+// FORK:BEGIN resource-warnings
+function SendToThread({
+  entry,
+  onOpenThread,
+}: {
+  readonly entry: Strained;
+  readonly onOpenThread: OpenThread;
+}) {
+  const m = useMessages();
+  const { environmentId } = entry;
+  const permitted = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const [sending, setSending] = useState(false);
+  const send = useAtomCommand(threadEnvironment.sendHostPressure, { reportFailure: false });
+  if (!permitted || !config?.scratchWorkspaceRoot) return null;
+  const launch = async () => {
+    setSending(true);
+    const target = { environmentId, input: { source: "mobile" as const, notice: entry, config } };
+    const result = await send(target);
+    setSending(false);
+    if (result._tag === "Success") {
+      onOpenThread({ environmentId, threadId: result.value });
+    } else if (!isAtomCommandInterrupted(result)) {
+      Dialog.alert(m(msg("Could not start thread")), atomCommandFailureMessage(result, m));
+    }
+  };
+  return (
+    <Pressable
+      accessibilityRole="button"
+      disabled={sending}
+      onPress={() => void launch()}
+      className="min-h-[44px] justify-center active:opacity-70"
+    >
+      <AppText textRole="footnote" className="font-t3-medium text-primary-text">
+        {sending ? m(msg("Sending…")) : m(msg("Send to thread"))}
+      </AppText>
+    </Pressable>
+  );
+}
+// FORK:END resource-warnings
 
 function AgentRows(props: { readonly entry: Strained; readonly onOpenThread: OpenThread }) {
   const rankedBy = hostPressureRanking(props.entry.pressure);

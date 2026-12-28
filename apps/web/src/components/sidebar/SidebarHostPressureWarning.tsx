@@ -13,6 +13,7 @@ import {
   shownHostPressureKinds,
 } from "@t3tools/client-runtime/host-pressure-dismissals";
 import {
+  AuthOrchestrationOperateScope,
   type EnvironmentId,
   HOST_PRESSURE_KINDS,
   type HostPressure,
@@ -20,10 +21,16 @@ import {
   type HostPressureKind,
   hostPressureRanking,
 } from "@t3tools/contracts";
-import { useNavigate } from "@tanstack/react-router";
-import { T, useGT, useMessages, plural, part } from "gt-react";
-import { CalendarClockIcon, CircleCheckIcon, ClockIcon, TriangleAlertIcon } from "lucide-react";
-import { memo, useId } from "react";
+import { useNavigate, useRouter } from "@tanstack/react-router";
+import { T, msg, useGT, useMessages, plural, part } from "gt-react";
+import {
+  CalendarClockIcon,
+  CircleCheckIcon,
+  ClockIcon,
+  SendIcon,
+  TriangleAlertIcon,
+} from "lucide-react";
+import { memo, use, useId, useState } from "react";
 
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useNowMinute } from "../../hooks/useNowMinute";
@@ -38,6 +45,20 @@ import { Button, InlineButton } from "../ui/button";
 import { Popover, PopoverClose, PopoverPopup, PopoverTitle, PopoverTrigger } from "../ui/popover";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarMenuButton, SidebarMenuItem } from "../ui/sidebar";
+
+// FORK:BEGIN resource-warnings
+import {
+  atomCommandFailureMessage,
+  isAtomCommandInterrupted,
+} from "@t3tools/client-runtime/state/runtime";
+import { useForkTweak } from "../../fork-tweaks/store";
+import { serverEnvironment } from "../../state/server";
+import { useEnvironmentScope } from "../../state/session";
+import { threadEnvironment } from "../../state/threads";
+import { useAtomCommand } from "../../state/use-atom-command";
+import { PopupActionsProvider } from "../ui/open-popups";
+import { toastManager } from "../ui/toast";
+// FORK:END resource-warnings
 
 type GT = ReturnType<typeof useGT>;
 type Strained = {
@@ -112,6 +133,9 @@ export const SidebarHostPressureWarning = memo(function SidebarHostPressureWarni
                 machineName={only.label}
               />
               <AgentList environmentId={only.environmentId} pressure={only.pressure} />
+              {/* FORK:BEGIN resource-warnings */}
+              <SendToThread entry={only} />
+              {/* FORK:END resource-warnings */}
             </>
           )}
           <div
@@ -194,11 +218,61 @@ function MachinesDetails(props: { readonly strained: ReadonlyArray<Strained> }) 
             </p>
           ) : null}
           <AgentList environmentId={entry.environmentId} pressure={entry.pressure} />
+          {/* FORK:BEGIN resource-warnings */}
+          <SendToThread entry={entry} />
+          {/* FORK:END resource-warnings */}
         </section>
       ))}
     </>
   );
 }
+
+// FORK:BEGIN resource-warnings
+function SendToThread({ entry }: { readonly entry: Strained }) {
+  const popup = use(PopupActionsProvider);
+  const m = useMessages();
+  const router = useRouter();
+  const enabled = useForkTweak("resource-warnings");
+  const { environmentId } = entry;
+  const permitted = useEnvironmentScope(environmentId, AuthOrchestrationOperateScope);
+  const config = useAtomValue(serverEnvironment.configValueAtom(environmentId));
+  const send = useAtomCommand(threadEnvironment.sendHostPressure, { reportFailure: false });
+  const [sending, setSending] = useState(false);
+  if (!enabled || !permitted || !config?.scratchWorkspaceRoot) return null;
+
+  const launch = async () => {
+    const before = router.state.location.href;
+    setSending(true);
+    const result = await send({ environmentId, input: { source: "web", notice: entry, config } });
+    setSending(false);
+    if (result._tag === "Failure") {
+      if (!isAtomCommandInterrupted(result)) {
+        toastManager.add({
+          type: "error",
+          title: m(msg("Could not start thread")),
+          description: atomCommandFailureMessage(result, m),
+        });
+      }
+      return;
+    }
+    popup?.current?.close();
+    if (router.state.location.href === before) {
+      await router.navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(scopeThreadRef(environmentId, result.value)),
+      });
+    }
+  };
+  return (
+    <div className="mt-3 grid">
+      <Button variant="outline" size="sm" disabled={sending} onClick={() => void launch()}>
+        <SendIcon />
+        {sending ? m(msg("Sending…")) : m(msg("Send to thread"))}
+      </Button>
+    </div>
+  );
+}
+// FORK:END resource-warnings
 
 function AgentList(props: {
   readonly environmentId: EnvironmentId;

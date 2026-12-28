@@ -31,6 +31,26 @@ export const FORK_CORE_TOUCHPOINTS: readonly string[] = [
 // oxlint-disable t3code/no-untranslated-copy -- The fork settings page and its registry are English-only.
 /** Register fork customizations here (see fork/README.md for the 3-step guide). */
 export const FORK_TWEAKS: readonly ForkTweakDefinition[] = [
+  // FORK:BEGIN resource-warnings
+  {
+    id: "resource-warnings",
+    name: "Send warnings to a thread",
+    description: "Start a repair thread on the machine showing a resource warning.",
+    author: "MohammadESteitieh",
+    category: "workflow",
+    defaultEnabled: true,
+    specPath: "fork/tweaks/resource-warnings.md",
+    touchpoints: [
+      "apps/web/src/components/sidebar/SidebarHostPressureWarning.tsx",
+      "apps/mobile/src/features/home/HostPressurePill.tsx",
+      "apps/mobile-nitro/src/features/home/HostPressurePill.tsx",
+      "packages/client-runtime/src/operations/hostPressureThread.ts",
+      "packages/client-runtime/src/state/threadCommands.ts",
+      "apps/web/src/i18n/translations/",
+      "apps/mobile/src/i18n/translations/",
+    ],
+  },
+  // FORK:END resource-warnings
   {
     id: "air-drop",
     name: "AirDrop into a draft",
