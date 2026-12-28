@@ -83,6 +83,7 @@ export const FORK_TWEAKS: readonly ForkTweakDefinition[] = [
     touchpoints: [
       "apps/web/src/components/Sidebar.tsx",
       "apps/web/src/components/sidebar/PipShortcut.tsx",
+      "apps/web/src/components/sidebar/pipThreads.ts",
       "apps/web/src/components/ChatView.tsx",
       "apps/web/src/components/chat/PipDialog.tsx",
       "apps/web/src/components/chat/MessagesTimeline.tsx",

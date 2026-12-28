@@ -277,6 +277,9 @@ import { SidebarChromeFooter, SidebarChromeHeader } from "./sidebar/SidebarChrom
 import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
+import { pipThreads } from "./sidebar/pipThreads";
+import { useForkTweak } from "~/fork-tweaks/store";
+import { isPipThread } from "@t3tools/shared/pip";
 import { PipShortcut } from "./sidebar/PipShortcut";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
@@ -1248,11 +1251,24 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     excludedEnvironmentIds.size === 0
       ? allThreads
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
+  // FORK:BEGIN pip
+  const pipEnabled = useForkTweak("pip");
+  const inboxThreads =
+    pipEnabled && !isSearchingThreads && chosenScopeProjectKeys === null
+      ? pipThreads(threads, primaryEnvironmentId, connectedEnvironmentIds).filter(
+          (t) =>
+            !isPipThread(t) ||
+            t.hasPendingApprovals ||
+            t.hasPendingUserInput ||
+            t.runtime?.status === "running",
+        )
+      : threads;
+  // FORK:END pip
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const listedThreads =
     promotingDraftThreadKeys.length === 0
-      ? threads
-      : threads.map((thread) =>
+      ? inboxThreads
+      : inboxThreads.map((thread) =>
           promotingDraftThreadKeys.includes(threadShellKey(thread))
             ? asLaunchingThread(thread)
             : thread,

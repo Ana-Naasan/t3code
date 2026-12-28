@@ -1,4 +1,16 @@
 // FORK:BEGIN pip
+import { RelativeTime } from "../RelativeTime";
+import { useSnoozeWakeClock } from "../Sidebar.logic";
+import { useState } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import { isPipThread } from "@t3tools/shared/pip";
+import { useVisibleThreadShells } from "~/state/entities";
+import { useConnectedEnvironmentIds, usePrimaryEnvironmentId } from "~/state/environments";
+import { buildThreadRouteParams } from "~/threadRoutes";
+import { Dialog, DialogHeader, DialogPanel, DialogPopup, DialogTitle } from "../ui/dialog";
+import { pipThreads } from "./pipThreads";
 import { useGT } from "gt-react";
 import { MessageCirclePlusIcon } from "lucide-react";
 import pipAvatar from "~/assets/pip.svg";
@@ -8,6 +20,7 @@ import { Button } from "../ui/button";
 
 export function PipShortcut() {
   const gt = useGT();
+  const [open, setOpen] = useState(false);
   const pip = useOpenPip();
   const { isMobile, setOpenMobile } = useSidebar();
   if (!pip) return null;
@@ -21,7 +34,7 @@ export function PipShortcut() {
         size="lg"
         className="h-14 min-w-0 flex-1"
         isActive={pip.active === true}
-        onClick={() => launch()}
+        onClick={() => setOpen(true)}
       >
         <img src={pipAvatar} alt="" className="size-10 shrink-0" />
         <span className="flex min-w-0 flex-col items-start">
@@ -29,6 +42,34 @@ export function PipShortcut() {
           <span className="w-full truncate text-xs font-normal text-sidebar-muted-foreground">{gt`All projects`}</span>
         </span>
       </SidebarMenuButton>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogPopup className="w-full max-w-xl">
+          <DialogHeader>
+            <div className="flex items-center gap-3 pr-8">
+              <img src={pipAvatar} alt="" className="size-10" />
+              <DialogTitle>{gt`Pip · All projects`}</DialogTitle>
+              <Button
+                className="ml-auto"
+                variant="outline"
+                onClick={() => {
+                  setOpen(false);
+                  launch();
+                }}
+              >{gt`Ask Pip`}</Button>
+            </div>
+          </DialogHeader>
+          <DialogPanel>
+            {open && (
+              <PipDashboard
+                close={() => {
+                  setOpen(false);
+                  if (isMobile) setOpenMobile(false);
+                }}
+              />
+            )}
+          </DialogPanel>
+        </DialogPopup>
+      </Dialog>
       {pip.active === false && (
         <Button
           size="icon"
@@ -39,6 +80,114 @@ export function PipShortcut() {
         >
           <MessageCirclePlusIcon />
         </Button>
+      )}
+    </div>
+  );
+}
+
+function PipDashboard({ close }: { close: () => void }) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const connected = useConnectedEnvironmentIds();
+  const primary = usePrimaryEnvironmentId();
+  const threads = useVisibleThreadShells();
+  const now = new Date(useSnoozeWakeClock(threads)).toISOString();
+  const rows = pipThreads(threads, primary, connected)
+    .filter(
+      (t) =>
+        connected.includes(t.environmentId) &&
+        !isPipThread(t) &&
+        !t.archivedAt &&
+        !t.deletedAt &&
+        t.lineage.relationshipToParent !== "subagent" &&
+        !t.lineage.sideChat &&
+        !effectiveSnoozed(t, { now }),
+    )
+    .map((thread) => ({ thread, status: resolveThreadListStatus(thread) }))
+    .sort((a, b) => b.thread.updatedAt.localeCompare(a.thread.updatedAt));
+  const labels = {
+    approval: gt`Approval`,
+    input: gt`Reply needed`,
+    action: gt`Action needed`,
+    request: gt`Guest request`,
+    failed: gt`Failed`,
+    limited: gt`Usage limit`,
+    working: gt`Running`,
+    preparing: gt`Starting`,
+    waiting: gt`Waiting`,
+    ready: gt`Ready`,
+    offline: gt`Offline`,
+    connecting: gt`Connecting`,
+    reconnecting: gt`Reconnecting`,
+  };
+  const groups = [
+    {
+      name: gt`Needs you`,
+      color: "text-amber-500",
+      items: rows.filter(
+        ({ thread: t, status: s }) =>
+          ["approval", "input", "action", "request"].includes(s) ||
+          (t.settledOverride !== "settled" &&
+            (["failed", "limited"].includes(s) || (s === "ready" && t.hasActionableProposedPlan))),
+      ),
+    },
+    {
+      name: gt`In progress`,
+      color: "text-emerald-500",
+      items: rows.filter((r) => ["working", "preparing"].includes(r.status)),
+    },
+    { name: gt`Waiting`, color: "text-sky-500", items: rows.filter((r) => r.status === "waiting") },
+    {
+      name: gt`Recent threads`,
+      color: "text-muted-foreground",
+      items: rows
+        .filter((r) => r.status === "ready" && !r.thread.hasActionableProposedPlan)
+        .slice(0, 5),
+    },
+  ];
+  return (
+    <div className="space-y-4">
+      {groups.map(({ name, color, items }) => (
+        <section key={name}>
+          <h3 className="mb-1 flex items-center gap-2 text-sm font-medium">
+            <span className={`size-2 rounded-full bg-current ${color}`} />
+            {name}
+            <span className="text-xs tabular-nums text-muted-foreground">{items.length}</span>
+          </h3>
+          {items.map(({ thread: t, status }) => (
+            <button
+              key={t.environmentId + t.id}
+              type="button"
+              className="flex w-full items-center gap-3 rounded-md px-2 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted"
+              onClick={() => {
+                close();
+                void navigate({
+                  to: "/$environmentId/$threadId",
+                  params: buildThreadRouteParams({
+                    environmentId: t.environmentId,
+                    threadId: t.id,
+                  }),
+                });
+              }}
+            >
+              <span className="min-w-0 flex-1 break-words">{t.title}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {status === "ready" ? (
+                  t.hasActionableProposedPlan ? (
+                    gt`Review plan`
+                  ) : (
+                    <RelativeTime timestamp={t.updatedAt} />
+                  )
+                ) : (
+                  labels[status]
+                )}
+              </span>
+            </button>
+          ))}
+        </section>
+      ))}
+      {rows.length === 0 && (
+        <p className="text-sm text-muted-foreground">{gt`No threads to show in connected projects.`}</p>
       )}
     </div>
   );

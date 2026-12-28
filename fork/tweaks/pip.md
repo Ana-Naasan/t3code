@@ -11,7 +11,11 @@ A question can span several projects. The user needs one place to ask it and a w
 
 ## Enabled
 
-Choose **Pip** above the inbox or **Ask Pip** in the command palette. Each T3 environment has one persistent conversation in its scratch project. Opening it starts no model turn. Renaming it keeps its identity. Opening an archived Pip restores it. After deletion, the next open creates a fresh conversation.
+Choose **Pip** above the web or desktop inbox to see requests, running work, waiting threads and the five most recently updated ready threads across connected environments. Select a row to open it. Waiting reflects the server's task state. It does not infer who owes a reply from chat history.
+
+In All projects, the dashboard and sidebar prefer a connected original over an idle imported copy with the same thread ID, project ID and creation time. Newer or longer local copies stay visible. Search still lists both histories. Disconnecting the original restores the imported row.
+
+Choose **Ask Pip** in the dashboard or command palette to chat. Each T3 environment has one persistent conversation in its scratch project. Opening it starts no model turn. Renaming it keeps its identity. Opening an archived Pip restores it. After deletion, the next open creates a fresh conversation.
 
 **Ask Pip about this thread** adds a removable reference to the draft. The web and desktop clients open a dialog over the current thread. The arrow opens the same conversation in the main view. Both mobile clients use their normal thread screen. The user chooses when to send.
 
