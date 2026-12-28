@@ -11,7 +11,9 @@ A question can span several projects. The user needs one place to ask it and a w
 
 ## Enabled
 
-Choose **Pip** above the web or desktop inbox to see requests, running work, waiting threads and the five most recently updated ready threads across connected environments. Select a row to open it. Waiting reflects the server's task state. It does not infer who owes a reply from chat history.
+Choose **Pip** above the web or desktop inbox to see requests, running work, waiting threads and the five most recently updated ready threads across connected environments. Select a row to open it. **Waiting on others** shows possible outstanding requests with a name, a message excerpt and a link to the conversation. **Waiting on a task** uses the server's runtime state. A conversation can be running while someone owes a reply.
+
+On open, Pip searches connected hosts for waiting, awaiting and asked. It checks recent messages in up to eight matching visible conversations per host. A later explicit reply from the same person in the same conversation clears the match. This English text check can miss requests or replies, especially across conversations or outside T3. It sends no messages and starts no model turn.
 
 In All projects, the dashboard and sidebar prefer a connected original over an idle imported copy with the same thread ID, project ID and creation time. Newer or longer local copies stay visible. Search still lists both histories. Disconnecting the original restores the imported row.
 

@@ -1,6 +1,9 @@
 // FORK:BEGIN pip
 import { RelativeTime } from "../RelativeTime";
 import { useSnoozeWakeClock } from "../Sidebar.logic";
+import { useEnvironmentQuery } from "~/state/query";
+import { orchestrationEnvironment } from "~/state/orchestration";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { effectiveSnoozed } from "@t3tools/client-runtime/state/thread-settled";
@@ -136,7 +139,11 @@ function PipDashboard({ close }: { close: () => void }) {
       color: "text-emerald-500",
       items: rows.filter((r) => ["working", "preparing"].includes(r.status)),
     },
-    { name: gt`Waiting`, color: "text-sky-500", items: rows.filter((r) => r.status === "waiting") },
+    {
+      name: gt`Waiting on a task`,
+      color: "text-sky-500",
+      items: rows.filter((r) => r.status === "waiting"),
+    },
     {
       name: gt`Recent threads`,
       color: "text-muted-foreground",
@@ -147,6 +154,23 @@ function PipDashboard({ close }: { close: () => void }) {
   ];
   return (
     <div className="space-y-4">
+      <section>
+        <h3 className="mb-1 flex items-center gap-2 text-sm font-medium">
+          <span className="size-2 rounded-full bg-primary" />
+          {gt`Waiting on others`}
+        </h3>
+        <div className="flex flex-col gap-1">
+          {connected.map((environmentId) => {
+            const local = rows
+              .filter((r) => r.thread.environmentId === environmentId)
+              .map((r) => r.thread);
+            return local.length ? (
+              <ReplyChecks key={environmentId} threads={local} close={close} />
+            ) : null;
+          })}
+          <p className="hidden px-2 text-xs text-muted-foreground only:block">{gt`No named requests found in recent messages.`}</p>
+        </div>
+      </section>
       {groups.map(({ name, color, items }) => (
         <section key={name}>
           <h3 className="mb-1 flex items-center gap-2 text-sm font-medium">
@@ -190,6 +214,54 @@ function PipDashboard({ close }: { close: () => void }) {
         <p className="text-sm text-muted-foreground">{gt`No threads to show in connected projects.`}</p>
       )}
     </div>
+  );
+}
+
+function ReplyChecks({
+  threads,
+  close,
+}: {
+  threads: readonly EnvironmentThreadShell[];
+  close: () => void;
+}) {
+  const gt = useGT();
+  const navigate = useNavigate();
+  const environmentId = threads[0]!.environmentId;
+  const check = useEnvironmentQuery(
+    orchestrationEnvironment.pipReplies({ environmentId, input: threads.map((t) => t.id) }),
+  );
+  return (
+    <>
+      {check.isPending && (
+        <span className="px-2 text-xs text-muted-foreground">{gt`Checking recent messages…`}</span>
+      )}
+      {(check.error || check.data?.incomplete) && (
+        <span className="px-2 text-xs text-muted-foreground">{gt`Some conversations could not be checked.`}</span>
+      )}
+      {check.data?.results.map(({ threadId, name, evidence }) => {
+        const thread = threads.find((t) => t.id === threadId);
+        if (!thread) return null;
+        return (
+          <button
+            type="button"
+            key={threadId + name}
+            className="flex flex-col gap-1 rounded-md px-2 py-2 text-left text-sm hover:bg-muted focus-visible:bg-muted"
+            onClick={() => {
+              close();
+              void navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams({ environmentId, threadId }),
+              });
+            }}
+          >
+            <span className="font-medium">
+              {name} <span className="font-normal text-muted-foreground">· {thread.title}</span>
+            </span>
+            <span className="line-clamp-2 text-xs text-muted-foreground">{evidence}</span>
+          </button>
+        );
+      })}
+    </>
   );
 }
 // FORK:END pip

@@ -1,3 +1,4 @@
+import { readPipReplies } from "./pipReplies.ts";
 import { msg } from "gt-i18n";
 import { translatableMessage } from "../errors/translatable.ts";
 import {
@@ -289,6 +290,14 @@ export function createOrchestrationEnvironmentAtoms<R, E>(
       completeWhen: (result) => result.complete !== false,
       idleTtlMs: 0,
     }),
+    // FORK:BEGIN pip
+    pipReplies: createEnvironmentQueryAtomFamily(runtime, {
+      label: "environment-data:orchestration:pip-replies",
+      staleTimeMs: 0,
+      idleTtlMs: 0,
+      execute: readPipReplies,
+    }),
+    // FORK:END pip
     threadSearch: createEnvironmentRpcQueryAtomFamily(runtime, {
       label: "environment-data:orchestration:thread-search",
       tag: ORCHESTRATION_V2_WS_METHODS.searchThreads,
