@@ -12247,5 +12247,16 @@
   "c92bbabf1eecd3d7": "T3 Connect join requests",
   "af82430ae1f4707a": "Show a notification when a machine asks to join. Dismissing or rejecting a request silences new notifications for 24 hours.",
   "01a419e11bbdf6df": "Add machine",
-  "db97f5806fa2df30": "Reported name"
+  "db97f5806fa2df30": "Reported name",
+  "ac33accf7edfbbb0": "Thread started, but the to-do is still open.",
+  "33a65a6e65c15c36": "To-do board",
+  "b767693af89c6105": "To-do",
+  "aa796140eef28e65": "Started and done",
+  "9585ea7db1455e6a": "Back to open",
+  "297f415036fbc412": "History",
+  "fef24dd0eb17dd01": "Could not load this project's to-dos.",
+  "e8c7d69ad56dab93": "No past items yet.",
+  "4200996a775de7e1": "When you tell the agent to save work for later, it appears here.",
+  "9271f6464e102e5a": "Start thread",
+  "180a160f89d51b43": "Source"
 }

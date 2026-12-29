@@ -7095,5 +7095,12 @@
   "6da1913aa0884469": "Saved prompts",
   "efda4b6c6d3d8eaf": "Show saved reusable prompts above the composer. Saved prompts are kept when hidden.",
   "36dbf313e95240ff": "Save prompt",
-  "330489030ce37014": "Tap to insert, long-press to remove"
+  "330489030ce37014": "Tap to insert, long-press to remove",
+  "ac33accf7edfbbb0": "Thread started, but the to-do is still open.",
+  "51345e9e78c34663": "Open items",
+  "297f415036fbc412": "History",
+  "b767693af89c6105": "To-do",
+  "9271f6464e102e5a": "Start thread",
+  "9f25feb90583ab95": "Reopen",
+  "180a160f89d51b43": "Source"
 }

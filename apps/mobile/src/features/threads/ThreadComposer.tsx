@@ -1,3 +1,6 @@
+// FORK:BEGIN todo-board
+import { TodoBoard } from "./TodoBoard";
+// FORK:END todo-board
 import { Button } from "../../components/ui/Button";
 import * as Dialog from "../../components/ui/Dialog";
 import type { ComposerTextPaste } from "../../native/T3ComposerEditor.types";
@@ -1217,6 +1220,17 @@ export const ThreadComposer = function ThreadComposer(props: ThreadComposerProps
           }}
         >
           {showsCommandMenu ? dictationError : null}
+          {/* FORK:BEGIN todo-board */}
+          <TodoBoard
+            environmentId={props.environmentId}
+            projectId={props.selectedThread.projectId}
+            visit={(threadId) =>
+              navigation.dispatch(
+                StackActions.push("Thread", { environmentId: props.environmentId, threadId }),
+              )
+            }
+          />
+          {/* FORK:END todo-board */}
           {showAttachmentStrip ? editingAttachments : null}
           {attachmentBlockReason !== null ? (
             <View className="flex-row items-center gap-1.5 px-4 py-1.5">

@@ -1,3 +1,6 @@
+// FORK:BEGIN todo-board
+import * as TodoBoard from "../../todos.ts";
+// FORK:END todo-board
 import { expect, it } from "@effect/vitest";
 import {
   ChatImageAttachment,
@@ -213,6 +216,36 @@ const layerOrchestratorServer = (options: CoreSupportOptions = {}) =>
     Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
     Layer.provide(layerCoreSupport(options)),
   );
+
+// FORK:BEGIN todo-board
+it.effect("saves a deferred item in the calling thread's project", () => {
+  const shell = McpToolAccessTestkit.liveThreadShell(threadId);
+  const support = layerCoreSupport({ seedThreads: [shell] });
+  return Effect.gen(function* () {
+    const server = yield* McpServer.McpServer;
+    const draft = { title: "Fix clipping", context: "Check long titles on narrow screens." };
+    const result = yield* server
+      .callTool({ name: "t3_todo_add", arguments: draft })
+      .pipe(
+        Effect.provideService(McpInvocationContext.McpInvocationContext, scope),
+        Effect.provideService(McpSchema.McpServerClient, client),
+      );
+    expect(result.structuredContent).toMatchObject({ added: true });
+    const board = yield* TodoBoard.Todos;
+    expect((yield* board.list(shell.projectId)).items).toMatchObject([
+      { ...draft, source: threadId, status: "open" },
+    ]);
+  }).pipe(
+    Effect.provide(
+      McpHttpServer.layerTodoToolkit.pipe(
+        Layer.provideMerge(McpHttpServer.layerInProcessMcpServer),
+        Layer.provideMerge(TodoBoard.layer),
+        Layer.provide(support),
+      ),
+    ),
+  );
+});
+// FORK:END todo-board
 
 it.effect("checks capability through the production registration", () =>
   Effect.gen(function* () {

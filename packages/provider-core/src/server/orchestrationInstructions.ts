@@ -26,6 +26,8 @@ export const t3CodeOrchestrationSections = (
 
 Ordinary coding tasks need no T3 tools.
 
+- When the user explicitly puts work off for later, call \`t3_todo_add\` once per deferred item. Include why it matters and where a fresh thread should start. Leave it unstarted. Use scheduling for timed requests. Skip your own suggestions and work the user declined. If saving fails, tell the user.
+
 - ${
     nativeSubagents
       ? `Subagents: use your native tool when the child uses your provider, a model it offers and no settings beyond yours (Claude \`Agent\`, \`run_in_background:false\`; Codex \`spawn_agent\`, then wait). Use \`delegate_task\` for another provider's model (native types too), user-asked settings, children past native slots, a separate checkout (\`isolation:"worktree"\`), or \`delegate_task\` by name. Background agent: \`delegate_task\`, never a background \`Agent\`.`

@@ -12781,5 +12781,16 @@
   "c92bbabf1eecd3d7": "Solicitudes de acceso a T3 Connect",
   "af82430ae1f4707a": "Recibe una notificación cuando una máquina solicite unirse. Si descartas la notificación o rechazas la solicitud, se silenciarán las notificaciones durante 24 horas.",
   "01a419e11bbdf6df": "Añadir máquina",
-  "db97f5806fa2df30": "Nombre declarado"
+  "db97f5806fa2df30": "Nombre declarado",
+  "ac33accf7edfbbb0": "Se inició el hilo, pero la tarea sigue pendiente.",
+  "33a65a6e65c15c36": "Tablero de tareas",
+  "b767693af89c6105": "Tareas",
+  "aa796140eef28e65": "Iniciadas y terminadas",
+  "9585ea7db1455e6a": "Volver a pendientes",
+  "297f415036fbc412": "Historial",
+  "fef24dd0eb17dd01": "No se pudieron cargar las tareas del proyecto.",
+  "e8c7d69ad56dab93": "Todavía no hay historial.",
+  "4200996a775de7e1": "Cuando le pidas al agente que guarde algo para más tarde, aparecerá aquí.",
+  "9271f6464e102e5a": "Iniciar hilo",
+  "180a160f89d51b43": "Origen"
 }

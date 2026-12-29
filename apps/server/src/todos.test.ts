@@ -1,0 +1,39 @@
+import { assert, it } from "@effect/vitest";
+import { ProjectId, ThreadId } from "@t3tools/contracts";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Stream from "effect/Stream";
+import * as Sqlite from "./persistence/Sqlite.ts";
+import { Todos, layer } from "./todos.ts";
+
+it.layer(layer.pipe(Layer.provide(Layer.merge(Sqlite.layerMemory, NodeCrypto.layerSecureRandom))))(
+  "To-do board",
+  (it) => {
+    it.effect("keeps deferred work in its project and records the launched thread", () =>
+      Effect.gen(function* () {
+        const todos = yield* Todos;
+        const projectId = ProjectId.make("a");
+        const input = {
+          projectId,
+          source: ThreadId.make("source"),
+          title: "Fix clipping",
+          context: "Check long titles on small screens.",
+        };
+        assert.isTrue((yield* todos.add(input)).added);
+        assert.isFalse((yield* todos.add(input)).added);
+        assert.isEmpty((yield* todos.list(ProjectId.make("b"))).items);
+        const [snapshot] = yield* todos
+          .subscribe(projectId)
+          .pipe(Stream.take(1), Stream.runCollect);
+        const item = snapshot!.items[0]!;
+        assert.deepInclude(item, input);
+        const threadId = ThreadId.make("next");
+        yield* todos.update({ projectId, id: item.id, status: "started", threadId });
+        assert.strictEqual((yield* todos.list(projectId)).items[0]?.threadId, threadId);
+        yield* todos.update({ projectId, id: item.id, status: "open" });
+        assert.deepEqual((yield* todos.list(projectId)).items, [item]);
+      }),
+    );
+  },
+);

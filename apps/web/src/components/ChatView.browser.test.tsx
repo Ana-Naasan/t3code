@@ -1548,3 +1548,54 @@ it("folds large logs containing thread links in both focused and redirected past
   await expect.element(editor.getByText("pasted-text-2.txt")).toBeVisible();
   expect(editor.element().textContent).not.toContain("retrying build job");
 });
+
+// FORK:BEGIN todo-board
+it("launches deferred work with context from the project composer", async () => {
+  const source = threadWithHistory("todo-source", 1);
+  const next = threadWithHistory("todo-target", 1);
+  const item = {
+    id: "todo-1",
+    source: source.id,
+    title: "Fix clipped titles",
+    context: "Check long titles on narrow screens.",
+    projectId: PROJECT_ID,
+    status: "open",
+    threadId: null,
+  };
+  using _environment = installFakeEnvironment([source, next]);
+  using _list = answerRpc(WS_METHODS.todosSubscribe, () =>
+    Stream.concat(Stream.make({ items: [item] }), Stream.never),
+  );
+  const requests: OrchestrationV2ThreadLaunchInput[] = [];
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: OrchestrationV2ThreadLaunchInput) => {
+      requests.push(input);
+      return Effect.succeed({ threadId: next.id });
+    },
+  );
+  const updates: unknown[] = [];
+  using _update = answerRpc(WS_METHODS.todosUpdate, (input) => {
+    updates.push(input);
+    return Effect.succeed({ id: item.id });
+  });
+  await page.viewport(1280, 850);
+  await using app = await openApp(`/${ENVIRONMENT_ID}/${source.id}`);
+  const board = page.getByRole("button", { name: "To-do board" });
+  await expect.element(board).toHaveTextContent("1");
+  await board.click();
+  await expect.element(page.getByText(item.context)).toBeVisible();
+  expect(requests).toHaveLength(0);
+  await page.getByRole("button", { name: "Start thread", exact: true }).click();
+  await vi.waitFor(() => expect(app.router.state.location.href).toContain(next.id));
+  expect(requests).toHaveLength(1);
+  expect(requests[0]).toMatchObject({
+    projectId: PROJECT_ID,
+    title: item.title,
+    initialMessage: { text: expect.stringContaining(item.context) },
+  });
+  expect(updates).toEqual([
+    { projectId: PROJECT_ID, id: item.id, status: "started", threadId: next.id },
+  ]);
+});
+// FORK:END todo-board

@@ -29,6 +29,7 @@ export type T3McpToolSummaryAction =
   | "thread-merge"
   | "thread-search"
   | "thread-transfers"
+  | "todo-add"
   | "thread-organize"
   | "thread-update"
   | "queue-list"
@@ -420,6 +421,9 @@ const T3_MCP_TOOL_DEFINITIONS = {
   ),
   t3_thread_search: tool(["Search", "Searching", "Searched", "thread content"], "thread-search"),
   t3_thread_transfers: tool(["Read", "Reading", "Read", "thread transfers"], "thread-transfers"),
+  // FORK:BEGIN todo-board
+  t3_todo_add: tool(["Save", "Saving", "Saved", "a to-do"], "todo-add"),
+  // FORK:END todo-board
   t3_thread_organize: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   t3_thread_group: tool(["Organize", "Organizing", "Organized", "a thread"], "thread-organize"),
   t3_thread_update: tool(["Update", "Updating", "Updated", "T3 thread metadata"], "thread-update"),

@@ -1,3 +1,6 @@
+// FORK:BEGIN todo-board
+import { startTodo } from "../operations/startTodo.ts";
+// FORK:END todo-board
 import { CommandId, type ModelSelection, type RunId, type ThreadId } from "@t3tools/contracts";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -18,6 +21,7 @@ import {
   type AtomCommand,
   createAtomCommandScheduler,
   createEnvironmentCommand,
+  withCommandPermissions,
   createEnvironmentRpcCommand,
   environmentConnectionAtom,
   provideAtomRuntime,
@@ -262,6 +266,18 @@ export function createThreadEnvironmentAtoms<R, E>(
   ) =>
     mcpNoticeSignedInFamily(JSON.stringify([mcpSignInKey(environmentId, input), input.noticeAt]));
   const sent = {
+    // FORK:BEGIN todo-board
+    startTodo: createEnvironmentCommand(runtime, {
+      label: "environment-data:commands:thread:start-todo",
+      execute: (input: Parameters<typeof startTodo>[0], registry) =>
+        startTodo(input).pipe(withCommandPermissions(runtime, registry)),
+      scheduler,
+      concurrency: {
+        mode: "singleFlight",
+        key: ({ environmentId, input }) => "todo:" + environmentId + ":" + input.item.id,
+      },
+    }),
+    // FORK:END todo-board
     // FORK:BEGIN resource-warnings
     sendHostPressure: createEnvironmentCommand(runtime, {
       label: "environment-data:commands:thread:send-host-pressure",

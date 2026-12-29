@@ -54,6 +54,9 @@ import * as DirectEndpoints from "../src/environment/DirectEndpoints.ts";
 import * as RemoteOpenTargets from "../src/environment/RemoteOpenTargets.ts";
 import * as ServerEnvironment from "../src/environment/ServerEnvironment.ts";
 import * as EnvironmentTheme from "../src/environmentTheme.ts";
+// FORK:BEGIN todo-board
+import * as TodoBoard from "../src/todos.ts";
+// FORK:END todo-board
 import * as HomeWidgets from "../src/homeWidgets.ts";
 import * as GitWorkflowService from "../src/git/GitWorkflowService.ts";
 import * as Keybindings from "../src/keybindings.ts";
@@ -468,6 +471,9 @@ export function makeWireBenchmarkServicesLayer(input: WireBenchmarkServicesInput
         }),
       ),
     ).pipe(Layer.provide(EnvironmentTheme.layer)),
+    // FORK:BEGIN todo-board
+    TodoBoard.layer,
+    // FORK:END todo-board
     HomeWidgets.layer,
     Layer.effect(
       EnvironmentAuth.EnvironmentAuth,

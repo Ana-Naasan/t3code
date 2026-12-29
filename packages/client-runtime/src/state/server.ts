@@ -1730,6 +1730,12 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
     }),
+    // FORK:BEGIN todo-board
+    todosLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:todos:live",
+      tag: WS_METHODS.todosSubscribe,
+    }),
+    // FORK:END todo-board
     homeWidgetsLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:home-widgets:live",
       tag: WS_METHODS.homeWidgetsSubscribe,
@@ -2090,6 +2096,14 @@ export function createServerEnvironmentAtoms<R, E>(
       scheduler: configScheduler,
       concurrency: configConcurrency,
     }),
+    // FORK:BEGIN todo-board
+    updateTodo: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:todos:update",
+      tag: WS_METHODS.todosUpdate,
+      scheduler: configScheduler,
+      concurrency: configConcurrency,
+    }),
+    // FORK:END todo-board
     applyHomeWidgetEdits: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:home-widget:apply-edits",
       tag: WS_METHODS.homeWidgetsApplyEdits,

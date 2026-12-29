@@ -1,3 +1,6 @@
+// FORK:BEGIN todo-board
+import { TodoBoard } from "./TodoBoard.tsx";
+// FORK:END todo-board
 import { useAtomValue } from "@effect/atom-react";
 import {
   formatComposerModelMention,
@@ -2010,6 +2013,17 @@ export const Composer = memo(function Composer(props: {
           onClose={() => setUsageOpenedAt(null)}
         />
       )}
+      {/* FORK:BEGIN todo-board */}
+      {picks.projectId && (
+        <TodoBoard
+          environmentId={environmentId}
+          projectId={picks.projectId}
+          visit={(threadId) =>
+            navigation.push("Thread", { environmentId, threadId, title: "", subtitle: "" })
+          }
+        />
+      )}
+      {/* FORK:END todo-board */}
       <ComposerFeedback composerKey={composerKey} />
       {dictation.state.error !== null ? (
         dictation.state.errorCode === "no-speech" ? (

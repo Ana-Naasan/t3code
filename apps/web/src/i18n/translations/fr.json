@@ -12850,5 +12850,16 @@
   "c92bbabf1eecd3d7": "Demandes d’accès à T3 Connect",
   "af82430ae1f4707a": "Afficher une notification lorsqu’une machine demande à rejoindre T3 Connect. Fermer la notification ou refuser la demande suspend les notifications pendant 24 heures.",
   "01a419e11bbdf6df": "Ajouter une machine",
-  "db97f5806fa2df30": "Nom déclaré"
+  "db97f5806fa2df30": "Nom déclaré",
+  "ac33accf7edfbbb0": "Le fil a démarré, mais la tâche reste ouverte.",
+  "33a65a6e65c15c36": "Tableau des tâches",
+  "b767693af89c6105": "À faire",
+  "aa796140eef28e65": "En cours et terminées",
+  "9585ea7db1455e6a": "Retour aux tâches à faire",
+  "297f415036fbc412": "Historique",
+  "fef24dd0eb17dd01": "Impossible de charger les tâches du projet.",
+  "e8c7d69ad56dab93": "Aucun historique pour le moment.",
+  "4200996a775de7e1": "Les tâches que vous demandez à l’agent de garder pour plus tard apparaissent ici.",
+  "9271f6464e102e5a": "Démarrer un fil",
+  "180a160f89d51b43": "Source"
 }

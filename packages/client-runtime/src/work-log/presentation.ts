@@ -972,6 +972,7 @@ function summaryActionPriority(action: ToolGroupAction | T3McpToolSummaryAction)
     case "thread-configure":
     case "thread-fork":
     case "thread-merge":
+    case "todo-add":
     case "thread-organize":
     case "thread-update":
     case "queue-edit":

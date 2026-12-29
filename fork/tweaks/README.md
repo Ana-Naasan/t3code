@@ -12,3 +12,4 @@ All custom tweaks live behind runtime toggles in **Settings → Fork Tweaks** an
 | `air-drop`           | AirDrop into a draft    | @MohammadESteitieh | On      | [Spec](./air-drop.md)           |
 | `pip`                | Pip                     | @MohammadESteitieh | On      | [Spec](./pip.md)                |
 | `resource-warnings`  | Send resource warnings  | @MohammadESteitieh | On      | [Spec](./resource-warnings.md)  |
+| `todo-board`         | To-do board             | @MohammadESteitieh | On      | [Spec](./todo-board.md)         |

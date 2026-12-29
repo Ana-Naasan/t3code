@@ -1,3 +1,6 @@
+// FORK:BEGIN todo-board
+import { TodoItem, TodoError, TodoUpdate } from "./todos.ts";
+// FORK:END todo-board
 import {
   OrchestrationV2SearchThreadError,
   OrchestrationV2SearchThreadInput,
@@ -721,6 +724,10 @@ export const WS_METHODS = {
   workflowsDeleteDefinition: "workflows.deleteDefinition",
 
   scheduledTasksSubscribe: "scheduledTasks.subscribe",
+  // FORK:BEGIN todo-board
+  todosSubscribe: "todos.subscribe",
+  todosUpdate: "todos.update",
+  // FORK:END todo-board
   homeWidgetsSubscribe: "homeWidgets.subscribe",
   homeWidgetsDelete: "homeWidgets.delete",
   homeWidgetsApplyEdits: "homeWidgets.applyEdits",
@@ -2717,6 +2724,19 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
+// FORK:BEGIN todo-board
+const WsTodosSubscribeRpc = Rpc.make(WS_METHODS.todosSubscribe, {
+  payload: Schema.Struct({ projectId: ProjectId }),
+  success: Schema.Struct({ items: Schema.Array(TodoItem) }),
+  error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+const WsTodosUpdateRpc = Rpc.make(WS_METHODS.todosUpdate, {
+  payload: TodoUpdate,
+  success: Schema.Struct({ id: Schema.String }),
+  error: Schema.Union([TodoError, EnvironmentAuthorizationError]),
+});
+// FORK:END todo-board
 const WsHomeWidgetsSubscribeRpc = Rpc.make(WS_METHODS.homeWidgetsSubscribe, {
   payload: HomeWidgetListInput,
   success: HomeWidgetListResult,
@@ -2898,6 +2918,10 @@ export const WsRpcGroup = RpcGroup.make(
   WsWorkflowsSaveDefinitionRpc,
   WsWorkflowsDeleteDefinitionRpc,
   WsScheduledTasksSubscribeRpc,
+  // FORK:BEGIN todo-board
+  WsTodosSubscribeRpc,
+  WsTodosUpdateRpc,
+  // FORK:END todo-board
   WsHomeWidgetsSubscribeRpc,
   WsHomeWidgetsDeleteRpc,
   WsHomeWidgetsApplyEditsRpc,

@@ -7587,5 +7587,12 @@
   "6da1913aa0884469": "Prompts guardados",
   "efda4b6c6d3d8eaf": "Mostrar prompts reutilizables guardados encima del cuadro de mensaje. Los prompts guardados se conservan al ocultarlos.",
   "36dbf313e95240ff": "Guardar prompt",
-  "330489030ce37014": "Toca para insertar, mantén pulsado para quitar"
+  "330489030ce37014": "Toca para insertar, mantén pulsado para quitar",
+  "ac33accf7edfbbb0": "Se inició el hilo, pero la tarea sigue pendiente.",
+  "51345e9e78c34663": "Pendientes",
+  "297f415036fbc412": "Historial",
+  "b767693af89c6105": "Tareas",
+  "9271f6464e102e5a": "Iniciar hilo",
+  "9f25feb90583ab95": "Reabrir",
+  "180a160f89d51b43": "Origen"
 }

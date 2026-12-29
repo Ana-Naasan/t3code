@@ -25,6 +25,9 @@ import * as ServerConfig from "../config.ts";
 import * as DeviceService from "../device/DeviceService.ts";
 import * as ServerEnvironment from "../environment/ServerEnvironment.ts";
 import * as EnvironmentThemeService from "../environmentTheme.ts";
+// FORK:BEGIN todo-board
+import * as TodoBoard from "../todos.ts";
+// FORK:END todo-board
 import * as HomeWidgets from "../homeWidgets.ts";
 import * as GitManager from "../git/GitManager.ts";
 import * as GitWorkflowService from "../git/GitWorkflowService.ts";
@@ -203,6 +206,9 @@ const layerIdentityAndStores = Layer.mergeAll(
   AnalyticsService.layer,
   DocumentText.layer,
   EnvironmentThemeService.layer,
+  // FORK:BEGIN todo-board
+  TodoBoard.layer,
+  // FORK:END todo-board
   HomeWidgets.layer,
   HostResources.layer,
   ProjectStore.layer,

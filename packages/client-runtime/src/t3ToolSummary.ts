@@ -1390,6 +1390,12 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    // FORK:BEGIN todo-board
+    case "todo-add": {
+      label = resolve(msg("To-do"));
+      break;
+    }
+    // FORK:END todo-board
     case "thread-organize": {
       const count = selected.length;
       label = done

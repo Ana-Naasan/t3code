@@ -12741,5 +12741,16 @@
   "c92bbabf1eecd3d7": "Solicitações de entrada no T3 Connect",
   "af82430ae1f4707a": "Mostrar uma notificação quando uma máquina solicitar acesso. Dispensar a notificação ou rejeitar a solicitação silencia novas notificações por 24 horas.",
   "01a419e11bbdf6df": "Adicionar máquina",
-  "db97f5806fa2df30": "Nome informado"
+  "db97f5806fa2df30": "Nome informado",
+  "ac33accf7edfbbb0": "A conversa foi iniciada, mas a tarefa continua em aberto.",
+  "33a65a6e65c15c36": "Quadro de tarefas",
+  "b767693af89c6105": "Tarefas",
+  "aa796140eef28e65": "Iniciadas e concluídas",
+  "9585ea7db1455e6a": "Voltar às pendentes",
+  "297f415036fbc412": "Histórico",
+  "fef24dd0eb17dd01": "Não foi possível carregar as tarefas deste projeto.",
+  "e8c7d69ad56dab93": "Ainda não há histórico.",
+  "4200996a775de7e1": "Quando você pedir ao agente para guardar uma tarefa para depois, ela aparecerá aqui.",
+  "9271f6464e102e5a": "Iniciar conversa",
+  "180a160f89d51b43": "Origem"
 }

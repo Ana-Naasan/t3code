@@ -31,6 +31,23 @@ export const FORK_CORE_TOUCHPOINTS: readonly string[] = [
 // oxlint-disable t3code/no-untranslated-copy -- The fork settings page and its registry are English-only.
 /** Register fork customizations here (see fork/README.md for the 3-step guide). */
 export const FORK_TWEAKS: readonly ForkTweakDefinition[] = [
+  // FORK:BEGIN todo-board
+  {
+    id: "todo-board",
+    name: "To-do board",
+    description: "Show deferred work beside the prompt and start a thread from a saved item.",
+    author: "MohammadESteitieh",
+    category: "workflow",
+    defaultEnabled: true,
+    specPath: "fork/tweaks/todo-board.md",
+    touchpoints: [
+      "apps/web/src/components/chat/ChatComposer.tsx",
+      "apps/web/src/components/chat/TodoBoard.tsx",
+      "apps/server/src/todos.ts",
+      "packages/provider-core/src/server/orchestrationInstructions.ts",
+    ],
+  },
+  // FORK:END todo-board
   // FORK:BEGIN resource-warnings
   {
     id: "resource-warnings",
