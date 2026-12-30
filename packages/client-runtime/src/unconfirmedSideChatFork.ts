@@ -24,6 +24,7 @@ const UnconfirmedSideChatFork = Schema.fromJsonString(
     targetThreadId: ThreadId,
     commandId: CommandId,
     messageId: Schema.optional(MessageId),
+    createdAt: Schema.optional(Schema.Number),
   }),
 );
 export type UnconfirmedSideChatFork = typeof UnconfirmedSideChatFork.Type;
@@ -60,6 +61,7 @@ export const sideChatTurnKey = (message: {
  * sending an edited draft cannot evict the ids needed to confirm the original.
  */
 export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatForkStorage) {
+  const expirationMs = 24 * 60 * 60 * 1000;
   const written = new Map<string, UnconfirmedSideChatFork | null>();
   const removing = new Set<string>();
   const keyOf = (parent: ScopedThreadRef, turnKey?: string) => {
@@ -97,16 +99,37 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     turnKey?: string,
   ) => {
     const key = keyOf(parent, turnKey);
-    written.set(key, fork);
+    written.set(key, fork === null ? null : { ...fork, createdAt: Date.now() });
     if (!removing.has(key)) persist(key);
   };
 
   const read = (parent: ScopedThreadRef, turnKey?: string): UnconfirmedSideChatFork | null => {
     const key = keyOf(parent, turnKey);
-    if (written.has(key)) return written.get(key) ?? null;
+    if (written.has(key)) {
+      const fork = written.get(key) ?? null;
+      if (fork === null) return null;
+      if (fork.createdAt !== undefined && Date.now() - fork.createdAt >= expirationMs) {
+        write(parent, null, turnKey);
+        return null;
+      }
+      return fork;
+    }
     try {
       const stored = storage().getItem(key);
-      return stored ? Option.getOrNull(decode(stored)) : null;
+      const fork = stored ? Option.getOrNull(decode(stored)) : null;
+      if (fork === null) return null;
+      const createdAt = fork.createdAt ?? Date.now();
+      if (Date.now() - createdAt >= expirationMs) {
+        write(parent, null, turnKey);
+        return null;
+      }
+      if (fork.createdAt === undefined) {
+        const timestamped = { ...fork, createdAt };
+        written.set(key, timestamped);
+        persist(key);
+        return timestamped;
+      }
+      return fork;
     } catch {
       return null;
     }
