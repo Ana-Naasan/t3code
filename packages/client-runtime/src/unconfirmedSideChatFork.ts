@@ -139,6 +139,32 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     if (read(parent, turnKey)?.commandId === commandId) write(parent, null, turnKey);
   };
 
+  const forgetTurns = async (
+    parent: ScopedThreadRef,
+    items: readonly { readonly turnKey: string; readonly commandId: CommandId }[],
+  ): Promise<number> => {
+    let removed = 0;
+    for (const item of items) {
+      if (read(parent, item.turnKey)?.commandId !== item.commandId) continue;
+      const key = keyOf(parent, item.turnKey);
+      // Mark the attempt forgotten before awaiting storage so reads cannot surface it while a
+      // durable delete is pending. Writes made during the delete are persisted after it settles.
+      written.set(key, null);
+      removing.add(key);
+      try {
+        await storage().removeItem(key);
+        removed += 1;
+        if (written.get(key) === null) written.delete(key);
+      } catch {
+        if (written.get(key) === null) written.delete(key);
+      } finally {
+        removing.delete(key);
+        if (written.has(key)) persist(key);
+      }
+    }
+    return removed;
+  };
+
   const readReusable = (
     parent: ScopedThreadRef,
     readShell: (targetThreadId: ThreadId) => Parameters<typeof sideChatHasStarted>[0] | null,
@@ -156,5 +182,5 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  return { write, clear, readReusable, forgetTurns };
 }
