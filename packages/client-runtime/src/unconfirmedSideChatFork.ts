@@ -156,5 +156,69 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  const moveTurn = (parent: ScopedThreadRef, fromTurnKey: string, toTurnKey: string): boolean => {
+    if (fromTurnKey === toTurnKey) return false;
+    const fromKey = keyOf(parent, fromTurnKey);
+    const toKey = keyOf(parent, toTurnKey);
+    if (removing.has(fromKey) || removing.has(toKey)) return false;
+
+    const fork = read(parent, fromTurnKey);
+    if (fork === null) return false;
+
+    // Check the durable destination as well as this manager's cache. A failed read cannot
+    // establish that the destination is empty, so leave the source untouched in that case.
+    if (written.has(toKey)) {
+      if (written.get(toKey) !== null) return false;
+    } else {
+      try {
+        const stored = storage().getItem(toKey);
+        const existing = stored ? Option.getOrNull(decode(stored)) : null;
+        if (existing !== null) {
+          const createdAt = existing.createdAt ?? Date.now();
+          if (Date.now() - createdAt < expirationMs) return false;
+        }
+      } catch {
+        return false;
+      }
+    }
+
+    try {
+      storage().setItem(toKey, encode(fork));
+    } catch {
+      return false;
+    }
+    written.set(toKey, fork);
+
+    try {
+      const removal = storage().removeItem(fromKey);
+      if (removal === undefined) {
+        written.delete(fromKey);
+        return true;
+      }
+      written.set(fromKey, null);
+      removing.add(fromKey);
+      removal.then(
+        () => {
+          removing.delete(fromKey);
+          written.delete(fromKey);
+        },
+        () => {
+          removing.delete(fromKey);
+          // Keep the old value masked for this session; the new key is already durable.
+        },
+      );
+      return true;
+    } catch {
+      // Best effort rollback so a failed move does not leave a second durable pending send.
+      written.set(toKey, null);
+      try {
+        const rollback = storage().removeItem(toKey);
+        if (rollback === undefined) written.delete(toKey);
+        else rollback.then(() => written.delete(toKey), () => undefined);
+      } catch {}
+      return false;
+    }
+  };
+
+  return { write, clear, readReusable, moveTurn };
 }
