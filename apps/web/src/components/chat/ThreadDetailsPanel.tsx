@@ -1,3 +1,7 @@
+// FORK:BEGIN todo-board
+import { useForkTweak } from "../../fork-tweaks/store";
+import { TodoBoard } from "./TodoBoard";
+// FORK:END todo-board
 import type {
   EditorId,
   EnvironmentId,
@@ -114,6 +118,9 @@ const scratchWorkspaceRootAtomFamily = Atom.family((environmentId: EnvironmentId
 );
 
 export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
+  // FORK:BEGIN todo-board
+  const showTodos = useForkTweak("todo-board");
+  // FORK:END todo-board
   const visible = useClientSettings(resolveThreadDetailsVisibility);
   const order = useClientSettings(resolveThreadDetailsOrder);
   const [menuPosition, setMenuPosition] = useState<{ x: number; y: number } | null>(null);
@@ -257,21 +264,34 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
               displayMode="panel"
             />
           ) : null,
+          // FORK:BEGIN todo-board
           scripts:
-            show.scripts && props.activeProjectScripts ? (
-              <ProjectScriptsControl
-                environmentId={props.environmentId}
-                displayMode="panel"
-                scripts={props.activeProjectScripts}
-                fileScripts={t3File.scripts}
-                onActionsMenuOpen={t3File.refresh}
-                preferredScriptId={props.preferredScriptId}
-                onRunScript={props.onRunProjectScript}
-                onAddScript={props.onAddProjectScript}
-                onUpdateScript={props.onUpdateProjectScript}
-                onDeleteScript={props.onDeleteProjectScript}
-              />
+            show.scripts || showTodos ? (
+              <>
+                {show.scripts && props.activeProjectScripts ? (
+                  <ProjectScriptsControl
+                    environmentId={props.environmentId}
+                    displayMode="panel"
+                    scripts={props.activeProjectScripts}
+                    fileScripts={t3File.scripts}
+                    onActionsMenuOpen={t3File.refresh}
+                    preferredScriptId={props.preferredScriptId}
+                    onRunScript={props.onRunProjectScript}
+                    onAddScript={props.onAddProjectScript}
+                    onUpdateScript={props.onUpdateProjectScript}
+                    onDeleteScript={props.onDeleteProjectScript}
+                  />
+                ) : null}
+                {showTodos && (
+                  <TodoBoard
+                    environmentId={props.environmentId}
+                    activeProjectId={props.projectId}
+                    scratchWorkspaceRoot={scratchWorkspaceRoot}
+                  />
+                )}
+              </>
             ) : null,
+          // FORK:END todo-board
           branch:
             show.branch || show.pullRequests ? (
               <>

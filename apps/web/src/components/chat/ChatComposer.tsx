@@ -1,6 +1,3 @@
-// FORK:BEGIN todo-board
-import { TodoBoard } from "./TodoBoard";
-// FORK:END todo-board
 // FORK:BEGIN air-drop
 import { useAirDrop } from "./useAirDrop";
 // FORK:END air-drop
@@ -3265,9 +3262,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   const expandMobileComposerStable = useStableCallback(expandMobileComposer);
 
   // Escape dismisses the suggestion so Tab moves focus again.
-  // FORK:BEGIN todo-board
-  const showTodos = useForkTweak("todo-board") && activeProjectId !== null;
-  // FORK:END todo-board
   // FORK:BEGIN smart-stash
   const smartStashEnabled = useForkTweak("smart-stash");
   // FORK:END smart-stash
@@ -5374,15 +5368,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     onPreviewFileIdChange={setPreviewFileId}
                   />
                 ) : null}
-                {/* FORK:BEGIN todo-board */}
-                {showTodos && (
-                  <TodoBoard
-                    key={environmentId + ":" + activeProjectId}
-                    environmentId={environmentId}
-                    projectId={activeProjectId}
-                  />
-                )}
-                {/* FORK:END todo-board */}
                 <ComposerContextActionsContext value={composerContextActions}>
                   <ComposerPromptEditor
                     draftKey={composerDraftTargetKey}
@@ -5412,7 +5397,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                     buildContextClipboardFragment={buildContextClipboardFragmentStable}
                     importContextFragment={importContextFragmentStable}
                     skills={selectedProviderSkills}
-                    containerClassName={showTodos ? "me-16" : ""}
                     className={cn(showMobilePendingAnswerActions && "max-sm:pb-12")}
                     onChange={onPromptChangeStable}
                     onCommandKeyDown={onComposerCommandKeyStable}

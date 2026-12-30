@@ -7,6 +7,7 @@ import {
 } from "@t3tools/client-runtime/environment";
 import {
   MessageId,
+  ProjectId,
   ORCHESTRATION_V2_WS_METHODS,
   type OrchestrationV2ProviderThread,
   type OrchestrationV2ThreadLaunchInput,
@@ -1550,7 +1551,7 @@ it("folds large logs containing thread links in both focused and redirected past
 });
 
 // FORK:BEGIN todo-board
-it("launches deferred work with context from the project composer", async () => {
+it("groups deferred work below project scripts and launches with context", async () => {
   const source = threadWithHistory("todo-source", 1);
   const next = threadWithHistory("todo-target", 1);
   const item = {
@@ -1562,9 +1563,16 @@ it("launches deferred work with context from the project composer", async () => 
     status: "open",
     threadId: null,
   };
-  using _environment = installFakeEnvironment([source, next]);
-  using _list = answerRpc(WS_METHODS.todosSubscribe, () =>
-    Stream.concat(Stream.make({ items: [item] }), Stream.never),
+  const scratchId = ProjectId.make("scratch");
+  using _environment = installFakeEnvironment([source, next], {
+    scratchWorkspaceRoot: "/workspace/scratch",
+    extraProjects: [
+      { id: scratchId, title: "scratch" },
+      { id: ProjectId.make("second"), title: "Second" },
+    ],
+  });
+  using _list = answerRpc(WS_METHODS.todosSubscribe, ({ projectId }: { projectId: ProjectId }) =>
+    Stream.concat(Stream.make({ items: projectId === PROJECT_ID ? [item] : [] }), Stream.never),
   );
   const requests: OrchestrationV2ThreadLaunchInput[] = [];
   using _launch = answerRpc(
@@ -1579,12 +1587,36 @@ it("launches deferred work with context from the project composer", async () => 
     updates.push(input);
     return Effect.succeed({ id: item.id });
   });
-  await page.viewport(1280, 850);
+  await import("~/index.css");
+  await page.viewport(1920, 1080);
   await using app = await openApp(`/${ENVIRONMENT_ID}/${source.id}`);
-  const board = page.getByRole("button", { name: "To-do board" });
-  await expect.element(board).toHaveTextContent("1");
-  await board.click();
+  const toggle = page.getByRole("button", { name: "Toggle thread details panel" });
+  await expect.element(toggle).toBeVisible();
+  if (toggle.element().getAttribute("aria-pressed") === "false") await toggle.click();
+  const board = page.getByRole("region", { name: "To-do board" });
+  await expect.element(board).toBeVisible();
+  const scripts = page.getByRole("button", { name: "Add project script", exact: true });
+  await expect.element(scripts).toBeVisible();
+  expect(board.element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
+    scripts.element().getBoundingClientRect().bottom,
+  );
+  const groups = board.element().querySelectorAll("button[aria-expanded]");
+  expect(Array.from(groups, (el) => el.querySelector("span")?.textContent)).toEqual([
+    "General",
+    "render",
+    "Second",
+  ]);
+  const current = board.getByRole("button", { name: /render/ });
+  await expect.poll(() => current.element().lastElementChild?.textContent).toBe("1");
   await expect.element(page.getByText(item.context)).toBeVisible();
+
+  await current.click();
+  await expect.element(page.getByText(item.context)).not.toBeInTheDocument();
+  await board.getByRole("button", { name: /Second/ }).click();
+  await expect
+    .element(board.getByRole("button", { name: /General/ }))
+    .toHaveAttribute("aria-expanded", "true");
+  await current.click();
   expect(requests).toHaveLength(0);
   await page.getByRole("button", { name: "Start thread", exact: true }).click();
   await vi.waitFor(() => expect(app.router.state.location.href).toContain(next.id));

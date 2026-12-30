@@ -35,13 +35,14 @@ export const FORK_TWEAKS: readonly ForkTweakDefinition[] = [
   {
     id: "todo-board",
     name: "To-do board",
-    description: "Show deferred work beside the prompt and start a thread from a saved item.",
+    description: "Show deferred work by project under project scripts in Thread details.",
     author: "MohammadESteitieh",
     category: "workflow",
     defaultEnabled: true,
     specPath: "fork/tweaks/todo-board.md",
     touchpoints: [
-      "apps/web/src/components/chat/ChatComposer.tsx",
+      "apps/web/src/components/chat/ThreadDetailsPanel.tsx",
+      "apps/web/src/components/chat/ThreadDetailsCard.tsx",
       "apps/web/src/components/chat/TodoBoard.tsx",
       "apps/server/src/todos.ts",
       "packages/provider-core/src/server/orchestrationInstructions.ts",
