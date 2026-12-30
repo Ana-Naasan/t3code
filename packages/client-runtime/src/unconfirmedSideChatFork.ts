@@ -139,6 +139,20 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     if (read(parent, turnKey)?.commandId === commandId) write(parent, null, turnKey);
   };
 
+  const restoreTurn = (
+    parent: ScopedThreadRef,
+    turnKey: string,
+    saved: UnconfirmedSideChatFork,
+  ): boolean => {
+    if (read(parent, turnKey) !== null) return false;
+    if (saved.createdAt !== undefined && Date.now() - saved.createdAt >= expirationMs) return false;
+    const restored = saved.createdAt === undefined ? { ...saved, createdAt: Date.now() } : saved;
+    const key = keyOf(parent, turnKey);
+    written.set(key, restored);
+    if (!removing.has(key)) persist(key);
+    return true;
+  };
+
   const readReusable = (
     parent: ScopedThreadRef,
     readShell: (targetThreadId: ThreadId) => Parameters<typeof sideChatHasStarted>[0] | null,
@@ -156,5 +170,5 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  return { write, clear, readReusable, restoreTurn };
 }
