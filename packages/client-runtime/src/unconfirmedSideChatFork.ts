@@ -156,5 +156,53 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  const restoreBatch = async (
+    parent: ScopedThreadRef,
+    items: readonly { turnKey: string; saved: UnconfirmedSideChatFork }[],
+  ): Promise<boolean> => {
+    const now = Date.now();
+    const keys = items.map(({ turnKey }) => keyOf(parent, turnKey));
+    if (new Set(keys).size !== keys.length) return false;
+    if (items.some(({ saved }) => saved.createdAt !== undefined && now - saved.createdAt >= expirationMs)) {
+      return false;
+    }
+
+    const store = storage();
+    const previous = new Map<string, string | null>();
+    try {
+      for (const key of keys) {
+        if (removing.has(key)) return false;
+        const current = written.has(key)
+          ? (written.get(key) === null ? null : encode(written.get(key)!))
+          : store.getItem(key);
+        if (current !== null) return false;
+        previous.set(key, current);
+      }
+    } catch {
+      return false;
+    }
+
+    const completed: string[] = [];
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const key = keys[i]!;
+        store.setItem(key, encode(items[i]!.saved));
+        completed.push(key);
+      }
+    } catch {
+      for (const key of completed.reverse()) {
+        try {
+          const old = previous.get(key) ?? null;
+          if (old === null) await store.removeItem(key);
+          else store.setItem(key, old);
+        } catch {}
+      }
+      return false;
+    }
+
+    for (let i = 0; i < items.length; i++) written.set(keys[i]!, items[i]!.saved);
+    return true;
+  };
+
+  return { write, clear, readReusable, restoreBatch };
 }
