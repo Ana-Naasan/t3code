@@ -112,6 +112,7 @@ export function makeDevelopmentEnvironmentScript(environment) {
     ["T3CODE_PORT", environment.T3CODE_PORT],
     ["T3CODE_HOME", environment.T3CODE_HOME],
     ["T3CODE_DESKTOP_USER_DATA_DIR", environment.T3CODE_DESKTOP_USER_DATA_DIR],
+    ["T3CODE_DESKTOP_OPEN_DEVTOOLS", environment.T3CODE_DESKTOP_OPEN_DEVTOOLS],
     ["T3CODE_COMMIT_HASH", environment.T3CODE_COMMIT_HASH],
     ["T3CODE_OTLP_TRACES_URL", environment.T3CODE_OTLP_TRACES_URL],
     ["T3CODE_OTLP_EXPORT_INTERVAL_MS", environment.T3CODE_OTLP_EXPORT_INTERVAL_MS],
@@ -136,6 +137,8 @@ function makeDevelopmentLauncherScript({
 }) {
   return [
     "#!/bin/sh",
+    // macOS can reopen the dev bundle while the packer is replacing the entry point.
+    `if [ ! -s ${shellSingleQuote(mainEntryPath)} ]; then echo "Desktop build is not ready" >&2; exit 1; fi`,
     `if [ -f ${shellSingleQuote(environmentFilePath)} ]; then . ${shellSingleQuote(environmentFilePath)}; fi`,
     `exec ${shellSingleQuote(electronBinaryPath)} --t3code-dev-root=${shellSingleQuote(desktopRoot)} ${shellSingleQuote(mainEntryPath)} "$@"`,
     "",
