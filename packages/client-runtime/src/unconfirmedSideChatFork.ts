@@ -69,14 +69,17 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return turnKey === undefined ? key : `${key}.${turnKey}`;
   };
 
-  const persist = (key: string): void => {
+  const persist = (key: string): boolean => {
     const fork = written.get(key) ?? null;
     try {
-      if (fork !== null) return storage().setItem(key, encode(fork));
+      if (fork !== null) {
+        storage().setItem(key, encode(fork));
+        return true;
+      }
       const removal = storage().removeItem(key);
       if (removal === undefined) {
         written.delete(key);
-        return;
+        return true;
       }
       // Expo deletes asynchronously. Mask the old value until deletion succeeds, and hold back a
       // newer fork until it settles: the deletion can erase that fork or make storing it throw.
@@ -91,6 +94,7 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
         () => settle(false),
       );
     } catch {}
+    return false;
   };
 
   const write = (
@@ -139,6 +143,18 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     if (read(parent, turnKey)?.commandId === commandId) write(parent, null, turnKey);
   };
 
+  const replaceTurn = (
+    parent: ScopedThreadRef,
+    turnKey: string,
+    expected: CommandId,
+    next: UnconfirmedSideChatFork,
+  ): boolean => {
+    if (read(parent, turnKey)?.commandId !== expected) return false;
+    const key = keyOf(parent, turnKey);
+    written.set(key, { ...next, createdAt: Date.now() });
+    return !removing.has(key) && persist(key);
+  };
+
   const readReusable = (
     parent: ScopedThreadRef,
     readShell: (targetThreadId: ThreadId) => Parameters<typeof sideChatHasStarted>[0] | null,
@@ -156,5 +172,5 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  return { write, clear, readReusable, replaceTurn };
 }
