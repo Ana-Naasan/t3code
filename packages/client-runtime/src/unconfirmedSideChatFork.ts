@@ -156,5 +156,65 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  const swapTurns = async (
+    parent: ScopedThreadRef,
+    left: { turnKey: string; commandId: CommandId },
+    right: { turnKey: string; commandId: CommandId },
+  ): Promise<boolean> => {
+    if (left.turnKey === right.turnKey) return false;
+    const leftKey = keyOf(parent, left.turnKey);
+    const rightKey = keyOf(parent, right.turnKey);
+    if (removing.has(leftKey) || removing.has(rightKey)) return false;
+
+    const now = Date.now();
+    const load = (key: string) => {
+      if (written.has(key)) return written.get(key) ?? null;
+      try {
+        const stored = storage().getItem(key);
+        const fork = stored ? Option.getOrNull(decode(stored)) : null;
+        return fork && (fork.createdAt === undefined || now - fork.createdAt < expirationMs)
+          ? fork
+          : null;
+      } catch {
+        return null;
+      }
+    };
+    const leftFork = load(leftKey);
+    const rightFork = load(rightKey);
+    if (
+      leftFork === null || rightFork === null ||
+      leftFork.commandId !== left.commandId || rightFork.commandId !== right.commandId
+    ) return false;
+
+    let leftBefore: string | null;
+    let rightBefore: string | null;
+    try {
+      leftBefore = storage().getItem(leftKey);
+      rightBefore = storage().getItem(rightKey);
+    } catch {
+      return false;
+    }
+    const nextLeft = encode(rightFork);
+    const nextRight = encode(leftFork);
+    try {
+      storage().setItem(leftKey, nextLeft);
+      storage().setItem(rightKey, nextRight);
+      if (storage().getItem(leftKey) !== nextLeft || storage().getItem(rightKey) !== nextRight) {
+        throw new Error("swap verification failed");
+      }
+      written.set(leftKey, rightFork);
+      written.set(rightKey, leftFork);
+      return true;
+    } catch {
+      try {
+        if (leftBefore === null) void storage().removeItem(leftKey);
+        else storage().setItem(leftKey, leftBefore);
+        if (rightBefore === null) void storage().removeItem(rightKey);
+        else storage().setItem(rightKey, rightBefore);
+      } catch {}
+      return false;
+    }
+  };
+
+  return { write, clear, readReusable, swapTurns };
 }
