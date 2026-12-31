@@ -15,6 +15,9 @@ import * as PubSub from "effect/PubSub";
 import * as SqlClient from "effect/sql/SqlClient";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
+import type { OrchestratorV2Error } from "./orchestration-v2/Orchestrator.ts";
+
+type HasRun = (id: ThreadId, project: ProjectId) => Effect.Effect<boolean, OrchestratorV2Error>;
 
 const failure = () => new TodoError({ message: "Could not access the to-do board." });
 const make = Effect.gen(function* () {
@@ -96,7 +99,7 @@ const make = Effect.gen(function* () {
     id: string,
     generation: number,
     projectId: ProjectId,
-    hasRun: (id: ThreadId, project: ProjectId) => Effect.Effect<boolean, unknown>,
+    hasRun: HasRun,
   ) {
     const threadId = ThreadId.make(`todo-${id}-${generation}`);
     if (!(yield* hasRun(threadId, projectId).pipe(Effect.mapError(failure)))) return false;
@@ -107,7 +110,7 @@ const make = Effect.gen(function* () {
   const launch = <A extends { readonly threadId: ThreadId }, E, R>(
     input: Pick<OrchestrationV2ThreadLaunchInput, "todo" | "projectId" | "commandId" | "threadId">,
     dispatch: Effect.Effect<A, E, R>,
-    hasRun: (id: ThreadId, project: ProjectId) => Effect.Effect<boolean, unknown>,
+    hasRun: HasRun,
   ) => {
     const { todo, projectId } = input;
     if (!todo) return dispatch;
@@ -146,10 +149,7 @@ const make = Effect.gen(function* () {
     subscribe,
     add,
     launch,
-    update: (
-      input: typeof TodoUpdate.Type,
-      hasRun: (id: ThreadId, project: ProjectId) => Effect.Effect<boolean, unknown>,
-    ) =>
+    update: (input: typeof TodoUpdate.Type, hasRun: HasRun) =>
       writes.withPermits(1)(
         Effect.gen(function* () {
           if (

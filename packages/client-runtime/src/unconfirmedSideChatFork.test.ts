@@ -33,3 +33,27 @@ it("keeps a new fork across a restart when the old fork's removal lands late", a
   const afterRestart = makeUnconfirmedSideChatForks(() => storage);
   expect(afterRestart.readReusable(parent, () => null)).toEqual(fork);
 });
+
+it("preserves a peer's newer attempt when clearing a cached command", () => {
+  const stored = new Map<string, string>();
+  const storage = {
+    getItem: (key: string) => stored.get(key) ?? null,
+    setItem: (key: string, value: string) => void stored.set(key, value),
+    removeItem: (key: string) => void stored.delete(key),
+  };
+  const parent = {
+    environmentId: EnvironmentId.make("environment"),
+    threadId: ThreadId.make("parent"),
+  };
+  const first = makeUnconfirmedSideChatForks(() => storage);
+  const peer = makeUnconfirmedSideChatForks(() => storage);
+  const old = { targetThreadId: ThreadId.make("old"), commandId: CommandId.make("first") };
+  const next = { targetThreadId: ThreadId.make("new"), commandId: CommandId.make("second") };
+  first.write(parent, old);
+  peer.write(parent, next);
+  first.clear(parent, old.commandId);
+  expect(first.readReusable(parent, () => null)).toEqual(next);
+  expect(makeUnconfirmedSideChatForks(() => storage).readReusable(parent, () => null)).toEqual(
+    next,
+  );
+});

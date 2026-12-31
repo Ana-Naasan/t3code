@@ -64,7 +64,11 @@ export function pendingReplies(
       const response = answered.exec(sentence);
       if (
         response &&
-        (/^\s*[,—-]?\s*if at all\b/i.test(sentence.slice(response.index + response[0].length)) ||
+        (/\bif at all\b/i.test(
+          sentence
+            .slice(response.index + response[0].length)
+            .split(/\b(?:and|but|then)\b/i, 1)[0] ?? "",
+        ) ||
           /\b(?:if|whether|unless|suppose|assuming|not yet)\b/i.test(
             sentence.slice(0, response.index + response[0].length),
           ))

@@ -113,7 +113,21 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
   };
 
   const clear = (parent: ScopedThreadRef, commandId: CommandId, turnKey?: string) => {
-    if (read(parent, turnKey)?.commandId === commandId) write(parent, null, turnKey);
+    const key = keyOf(parent, turnKey);
+    if (read(parent, turnKey)?.commandId !== commandId) return;
+    if (!removing.has(key)) {
+      // A peer may have replaced our cached attempt. Never delete an unverified owner.
+      try {
+        const raw = storage().getItem(key);
+        if (raw !== null && Option.getOrNull(decode(raw))?.commandId !== commandId) {
+          written.delete(key);
+          return;
+        }
+      } catch {
+        return;
+      }
+    }
+    write(parent, null, turnKey);
   };
 
   const readReusable = (
@@ -129,7 +143,7 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     if (stored === null) return null;
     const shell = readShell(stored.targetThreadId);
     if (shell === null || !sideChatHasStarted(shell)) return stored;
-    write(parent, null);
+    clear(parent, stored.commandId);
     return null;
   };
 
