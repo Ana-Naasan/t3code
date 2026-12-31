@@ -52,6 +52,9 @@ it("does not mistake a request to check for a reply for evidence of one", () => 
     [],
   );
   expect(names("Waiting on Hana.", "Hana replied, if at all…")).toEqual(["Hana"]);
+  expect(names("Waiting on Hana.", "Hana replied asking us to call _if at all_ possible.")).toEqual(
+    [],
+  );
   for (const word of ["*possible*", "_possible_"]) {
     expect(names("Waiting on Hana.", `Hana replied asking us to call if at all ${word}.`)).toEqual(
       [],
