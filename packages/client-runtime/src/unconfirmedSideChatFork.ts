@@ -156,5 +156,61 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  const rotateTurns = async (
+    parent: ScopedThreadRef,
+    items: readonly { turnKey: string; commandId: CommandId }[],
+  ): Promise<boolean> => {
+    if (items.length < 2) return false;
+    const keys = items.map(({ turnKey }) => keyOf(parent, turnKey));
+    if (new Set(keys).size !== keys.length || keys.some((key) => removing.has(key))) return false;
+
+    try {
+      const store = storage();
+      const raw = keys.map((key) => store.getItem(key));
+      const now = Date.now();
+      const forks = raw.map((value) => (value === null ? null : Option.getOrNull(decode(value))));
+      if (forks.some((fork, index) =>
+        fork === null || fork.commandId !== items[index]?.commandId ||
+        (fork.createdAt !== undefined && now - fork.createdAt >= expirationMs)
+      )) return false;
+
+      const snapshots = keys.map((key) => ({ present: written.has(key), value: written.get(key) }));
+      const rotated = forks.map((_, index) => forks[(index - 1 + forks.length) % forks.length]!);
+      try {
+        for (let index = 0; index < keys.length; index += 1) {
+          store.setItem(keys[index]!, encode(rotated[index]!));
+        }
+        for (let index = 0; index < keys.length; index += 1) {
+          const actual = store.getItem(keys[index]!);
+          const decoded = actual === null ? null : Option.getOrNull(decode(actual));
+          if (decoded === null || decoded.commandId !== rotated[index]!.commandId ||
+              decoded.targetThreadId !== rotated[index]!.targetThreadId ||
+              decoded.messageId !== rotated[index]!.messageId || decoded.createdAt !== rotated[index]!.createdAt) {
+            throw new Error("Rotation did not persist");
+          }
+        }
+      } catch {
+        for (let index = 0; index < keys.length; index += 1) {
+          try {
+            const previous = raw[index];
+            if (previous === null) store.removeItem(keys[index]!);
+            else store.setItem(keys[index]!, previous);
+          } catch {}
+          const snapshot = snapshots[index]!;
+          if (snapshot.present) written.set(keys[index]!, snapshot.value ?? null);
+          else written.delete(keys[index]!);
+        }
+        return false;
+      }
+
+      for (let index = 0; index < keys.length; index += 1) {
+        written.set(keys[index]!, rotated[index]!);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return { write, clear, readReusable, rotateTurns };
 }
