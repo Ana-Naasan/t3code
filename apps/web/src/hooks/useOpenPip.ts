@@ -49,33 +49,43 @@ export function useOpenPip() {
     const before = router.state.location;
     const token = Symbol();
     latestLaunch.set(router, token);
-    const isCurrent = () =>
-      latestLaunch.get(router) === token &&
-      router.state.location.href === before.href &&
-      router.state.location.state.__TSR_key === before.state.__TSR_key;
-    if (active && source && !isThreadPoppedOut(source)) {
-      const { showPipQuestions } = await loadPipDialog();
-      if (isCurrent()) showPipQuestions(source);
-      return;
-    }
-    const result = await open({ environmentId, input: { source: "web" } });
-    if (result._tag === "Failure" || !isCurrent()) return;
-    const ref = scopeThreadRef(environmentId, result.value);
-    if (withSource && source) {
-      const thread = readThreadShell(source);
-      if (thread && !isPipThread(thread)) {
-        const { showPipDialog } = await loadPipDialog();
-        if (!isCurrent()) return;
-        useComposerDraftStore
-          .getState()
-          .addThreadContexts(ref, [threadContextRecord(source, thread.title)]);
-        if (!isThreadPoppedOut(source)) {
-          showPipDialog(source, ref);
-          return;
+    const unsubscribe = router.history.subscribe(() => {
+      if (latestLaunch.get(router) === token) latestLaunch.delete(router);
+    });
+    try {
+      const isCurrent = () =>
+        latestLaunch.get(router) === token &&
+        router.state.location.href === before.href &&
+        router.state.location.state.__TSR_key === before.state.__TSR_key;
+      if (active && source && !isThreadPoppedOut(source)) {
+        const { showPipQuestions } = await loadPipDialog();
+        if (isCurrent()) showPipQuestions(source);
+        return;
+      }
+      const result = await open({ environmentId, input: { source: "web" } });
+      if (result._tag === "Failure" || !isCurrent()) return;
+      const ref = scopeThreadRef(environmentId, result.value);
+      if (withSource && source) {
+        const thread = readThreadShell(source);
+        if (thread && !isPipThread(thread)) {
+          const { showPipDialog } = await loadPipDialog();
+          if (!isCurrent()) return;
+          useComposerDraftStore
+            .getState()
+            .addThreadContexts(ref, [threadContextRecord(source, thread.title)]);
+          if (!isThreadPoppedOut(source)) {
+            showPipDialog(source, ref);
+            return;
+          }
         }
       }
+      await router.navigate({
+        to: "/$environmentId/$threadId",
+        params: buildThreadRouteParams(ref),
+      });
+    } finally {
+      unsubscribe();
     }
-    await router.navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
   };
   return { active, launch };
 }

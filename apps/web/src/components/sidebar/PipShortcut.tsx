@@ -23,13 +23,17 @@ import { SidebarMenuButton, useSidebar } from "../ui/sidebar";
 import { Button } from "../ui/button";
 
 export function PipShortcut() {
-  const gt = useGT();
-  const [open, setOpen] = useState(false);
   const pip = useOpenPip();
-  const { isMobile, setOpenMobile } = useSidebar();
   const enabled = useForkTweak("pip");
   const connected = useConnectedEnvironmentIds();
   if (!enabled || connected.length === 0) return null;
+  return <PipLauncher pip={pip} />;
+}
+
+export function PipLauncher({ pip }: { pip: ReturnType<typeof useOpenPip> }) {
+  const gt = useGT();
+  const [open, setOpen] = useState(false);
+  const { isMobile, setOpenMobile } = useSidebar();
   const launch = (withSource = false) => {
     if (isMobile) setOpenMobile(false);
     void pip?.launch(withSource);

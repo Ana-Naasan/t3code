@@ -61,8 +61,15 @@ export function pendingReplies(
         }
       }
       // A conditional or a request to check for a reply is not evidence of one.
-      if (/\b(?:if|whether|unless|suppose|assuming|not yet)\b/i.test(sentence)) continue;
-      const reply = answered.exec(sentence)?.[1];
+      const response = answered.exec(sentence);
+      if (
+        response &&
+        /\b(?:if|whether|unless|suppose|assuming|not yet)\b/i.test(
+          sentence.slice(0, response.index + response[0].length),
+        )
+      )
+        continue;
+      const reply = response?.[1];
       if (reply) pending.delete(reply.toLowerCase().replace(/^@/, ""));
       const plainReply =
         /^([a-z]+) (?:has )?(?:replied|responded|approved|confirmed|answered)\b/.exec(sentence);
@@ -80,8 +87,10 @@ export const readPipReplies = Effect.fn("pip.readReplies")(function* (ids: reado
   const visible = new Set(ids);
   const candidates = new Set<ThreadId>();
   const fallback = new Set<ThreadId>();
+  let truncated = false;
   for (const query of ["waiting", "awaiting", "asked"]) {
     const result = yield* request(rpc.searchThreads, { query, limit: 50 });
+    if (result.matches.length === 50) truncated = true;
     for (const m of result.matches) {
       if (!visible.has(m.threadId)) continue;
       fallback.add(m.threadId);
@@ -96,7 +105,7 @@ export const readPipReplies = Effect.fn("pip.readReplies")(function* (ids: reado
     ...ids.filter((id) => candidates.has(id)),
     ...ids.filter((id) => fallback.has(id) && !candidates.has(id)),
   ];
-  let incomplete = ranked.length > 8;
+  let incomplete = truncated || ranked.length > 8;
   for (const threadId of ranked.slice(0, 8)) {
     const result = yield* Effect.option(
       request(rpc.getThreadProjection, {

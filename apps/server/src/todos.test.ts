@@ -28,6 +28,12 @@ it.layer(layer.pipe(Layer.provide(Layer.merge(Sqlite.layerMemory, NodeCrypto.lay
           .pipe(Stream.take(1), Stream.runCollect);
         const item = snapshot!.items[0]!;
         assert.deepInclude(item, input);
+        yield* todos.update({ projectId, id: item.id, status: "claim" });
+        assert.isTrue(
+          yield* Effect.isFailure(todos.update({ projectId, id: item.id, status: "done" })),
+        );
+        // A restart can resume the same generation.
+        yield* todos.update({ projectId, id: item.id, status: "claim" });
         const threadId = ThreadId.make("next");
         yield* todos.update({ projectId, id: item.id, status: "started", threadId });
         assert.strictEqual((yield* todos.list(projectId)).items[0]?.threadId, threadId);

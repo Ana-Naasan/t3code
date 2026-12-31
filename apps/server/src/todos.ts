@@ -17,10 +17,13 @@ const make = Effect.gen(function* () {
       yield* sql`CREATE TABLE IF NOT EXISTS fork_todos (
  id TEXT PRIMARY KEY, projectId TEXT NOT NULL, source TEXT NOT NULL,
  title TEXT NOT NULL COLLATE NOCASE, context TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'open', threadId TEXT, generation INTEGER NOT NULL DEFAULT 0)`;
+ status TEXT NOT NULL DEFAULT 'open', threadId TEXT, generation INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0)`;
       const columns = yield* sql<{ name: string }>`PRAGMA table_info(fork_todos)`;
       if (!columns.some((column) => column.name === "generation")) {
         yield* sql`ALTER TABLE fork_todos ADD COLUMN generation INTEGER NOT NULL DEFAULT 0`;
+      }
+      if (!columns.some((column) => column.name === "claimed")) {
+        yield* sql`ALTER TABLE fork_todos ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0`;
       }
     }).pipe(sql.withTransaction, Effect.mapError(failure)),
   );
@@ -72,16 +75,20 @@ const make = Effect.gen(function* () {
     if ((status === "started") !== (threadId !== undefined)) return yield* failure();
     if (status === "claim") {
       // The persisted open generation names one launch receipt across clients and restarts.
-      const current = yield* sql`SELECT id FROM fork_todos WHERE id=${id} AND projectId=${projectId}
-        AND generation=${generation} AND status='open'`.pipe(Effect.mapError(failure));
+      const current =
+        yield* sql`UPDATE fork_todos SET claimed=1 WHERE id=${id} AND projectId=${projectId}
+        AND generation=${generation} AND status='open' RETURNING id`.pipe(Effect.mapError(failure));
       if (!current.length) return yield* failure();
+      yield* PubSub.publish(changes, projectId);
       return { id };
     }
-    const rows = yield* sql`UPDATE fork_todos SET status=${status},threadId=${threadId ?? null},
+    const rows =
+      yield* sql`UPDATE fork_todos SET status=${status},claimed=0,threadId=${threadId ?? null},
       generation=generation+${status === "open" ? 1 : 0}
       WHERE id=${id} AND projectId=${projectId} AND generation=${generation}
       AND ((${status}='open' AND status IN ('done','started'))
-        OR (${status}<>'open' AND status='open')
+        OR (${status}='started' AND status='open')
+        OR (${status}='done' AND status='open' AND claimed=0)
         OR (${status}='started' AND status='started' AND threadId=${threadId ?? null}))
       RETURNING id`.pipe(Effect.mapError(failure));
     if (!rows.length) return yield* failure();

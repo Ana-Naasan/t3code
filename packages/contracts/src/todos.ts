@@ -10,6 +10,7 @@ export const TodoItem = Schema.Struct({
   id: Schema.String,
   generation: Schema.optional(Schema.Number),
   projectId: ProjectId,
+  claimed: Schema.optional(Schema.Number),
   source: ThreadId,
   status: Schema.Literals(["open", "done", "started"]),
   threadId: Schema.NullOr(ThreadId),

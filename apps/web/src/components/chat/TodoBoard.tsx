@@ -256,7 +256,7 @@ function TodoCard({
             type="button"
             size="xs"
             variant="ghost"
-            disabled={busy}
+            disabled={busy || Boolean(item.claimed)}
             onClick={() =>
               void update({
                 environmentId,
