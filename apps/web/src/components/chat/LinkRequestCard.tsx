@@ -49,10 +49,9 @@ import {
   LinkPairingWait,
 } from "../settings/LinkMachineSelect";
 import { Button } from "../ui/button";
-import { Dialog } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Radio, RadioGroup } from "../ui/radio-group";
-import { WizardFooter, WizardHeader, WizardPanel, WizardPopup, WizardSteps } from "../ui/wizard";
+import { WizardSteps } from "../ui/wizard";
 import { WorkLogRow } from "./WorkLog";
 
 /** Whether the agent left the machine for the user to pick. */
@@ -61,7 +60,7 @@ const picksMachine = (item: LinkRequestItem) =>
 
 /**
  * Inline card for a link an agent asked the user to make. The user picks the
- * access in a dialog; the pairing code lives only in that dialog's state and
+ * access inline. The pairing code lives only in the open form's state and
  * the RPC payload, and is never logged, toasted, or persisted.
  */
 export function LinkRequestCard(props: {
@@ -105,6 +104,7 @@ function PendingLinkRequest(props: {
   const gt = useGT();
   const messages = useMessages();
   const [open, setOpen] = useState(false);
+  const restoreFocus = useRef(false);
   const [declining, setDeclining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answer = useAtomCommand(peerLinkEnvironment.answerRequest, {
@@ -152,7 +152,16 @@ function PendingLinkRequest(props: {
           {error}
         </p>
       ) : null}
-      {canAnswer ? (
+      {canAnswer && open ? (
+        <LinkRequestForm
+          environmentId={props.environmentId}
+          item={item}
+          onClose={() => {
+            restoreFocus.current = true;
+            setOpen(false);
+          }}
+        />
+      ) : canAnswer ? (
         <div className="flex min-w-0 items-center justify-end gap-2">
           <Button
             type="button"
@@ -163,7 +172,18 @@ function PendingLinkRequest(props: {
           >
             <T>Decline</T>
           </Button>
-          <Button type="button" size="xs" disabled={declining} onClick={() => setOpen(true)}>
+          <Button
+            ref={(button) => {
+              if (button && restoreFocus.current) {
+                restoreFocus.current = false;
+                button.focus();
+              }
+            }}
+            type="button"
+            size="xs"
+            disabled={declining}
+            onClick={() => setOpen(true)}
+          >
             {picksMachine(item) ? gt`Choose machine…` : gt`Review link…`}
           </Button>
         </div>
@@ -172,31 +192,30 @@ function PendingLinkRequest(props: {
           <T>Only a session that manages access here can answer this.</T>
         </p>
       )}
-      <LinkRequestDialog
-        environmentId={props.environmentId}
-        item={item}
-        open={open}
-        onOpenChange={setOpen}
-      />
     </div>
   );
 }
 
-/** The dialog's steps: where to link, then what agents may do there. */
+/** The form's steps: where to link, then what agents may do there. */
 type LinkStep = "machine" | "access";
 
-function LinkRequestDialog(props: {
+// Focus each new step without putting a modal scroll lock on the conversation.
+function focusLinkStep(heading: HTMLHeadingElement | null) {
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: "nearest" });
+}
+
+function LinkRequestForm(props: {
   readonly environmentId: EnvironmentId;
   readonly item: LinkRequestItem;
-  readonly open: boolean;
-  readonly onOpenChange: (open: boolean) => void;
+  readonly onClose: () => void;
 }) {
   const { item } = props;
   const gt = useGT();
   const messages = useMessages();
   const formId = useId();
   const pickMachine = picksMachine(item);
-  const listed = useLinkableMachines(props.environmentId, props.open);
+  const listed = useLinkableMachines(props.environmentId, true);
   const machines = rankMachinesByHint(listed, item.hint);
   // Null until the user picks; until then the hint's best match is picked.
   const [choice, setChoice] = useState<string | null>(null);
@@ -209,7 +228,7 @@ function LinkRequestDialog(props: {
   const [step, setStep] = useState<LinkStep>("machine");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Machines whose minting already failed, so the dialog asks for a code instead.
+  // Machines whose minting already failed, so the form asks for a code instead.
   const [mintFailed, setMintFailed] = useState<ReadonlySet<EnvironmentId>>(new Set());
   // Enter then a click can both run before a re-render; this guard is synchronous.
   const inFlight = useRef(false);
@@ -270,23 +289,6 @@ function LinkRequestDialog(props: {
     target.kind !== "none" && (useExisting || !needsAddress || address.trim().length > 0);
   const ready = machineReady && (useExisting || canMint || pairingCode.trim().length > 0);
 
-  const reset = () => {
-    setChoice(null);
-    setAddress(item.url ?? "");
-    setAccess(linkRequestDefaultAccess(item));
-    setPasted({ key: "", code: "" });
-    setManualFor(null);
-    setMintFailed(new Set());
-    setStep("machine");
-    setError(null);
-  };
-
-  // Every close resets, so a reopened dialog never shows the last answer or its pairing code.
-  const close = () => {
-    props.onOpenChange(false);
-    reset();
-  };
-
   // Settles to the answer to send, an error to show, or nothing to do.
   const prepareAnswer = async () => {
     if (target.kind === "none") return null;
@@ -327,7 +329,7 @@ function LinkRequestDialog(props: {
     if (result === null) return;
     if (result._tag === "Success") {
       // The card switches to its answered row once the item updates.
-      close();
+      props.onClose();
     } else if (!isAtomCommandInterrupted(result)) {
       pipe(
         squashAtomCommandFailure(result),
@@ -337,208 +339,210 @@ function LinkRequestDialog(props: {
     }
   };
 
-  // The machine step ends the dialog when the machine is linked here already.
+  // The machine step ends the form when the machine is linked here already.
   const finishesHere = current === "access" || useExisting;
 
   return (
-    <Dialog
-      open={props.open}
-      onOpenChange={(next) => {
-        // An answer that lands after a close would still link, and would close a reopened dialog.
-        if (!next && busy) return;
-        if (next) props.onOpenChange(true);
-        else close();
+    <section
+      className="min-w-0 space-y-3 border-t pt-3"
+      aria-labelledby={formId + "-title"}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented || event.nativeEvent.isComposing)
+          return;
+        event.preventDefault();
+        event.stopPropagation();
+        if (!inFlight.current) props.onClose();
       }}
     >
-      <WizardPopup>
-        <WizardHeader
-          title={pickMachine || unnamed ? gt`Link a machine` : gt`Link ${{ targetName }}`}
-          description={gt`Agents here can then launch, message and wait on threads there. Revoke it in that machine's Sharing & access.`}
-        >
-          {steps.length > 1 && !useExisting ? (
-            <WizardSteps
-              steps={[
-                gt({ context: "wizard step title" })`Machine`,
-                gt({ context: "wizard step title" })`Access`,
-              ]}
-              currentStep={steps.indexOf(current)}
-              summaries={[target.kind === "none" ? null : targetName, null]}
-              showSummaries
-              isStepDisabled={(index) => busy || (index === 1 && !machineReady)}
-              onStepChange={(index) => {
-                const next = steps[index];
-                if (next !== undefined) setStep(next);
-              }}
-            />
-          ) : null}
-        </WizardHeader>
-        <WizardPanel holdHeight={busy}>
-          <form
-            id={formId}
-            className="space-y-4"
-            autoComplete="off"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (finishesHere) void submit();
-              else if (machineReady) setStep("access");
-            }}
-          >
-            {current === "machine" ? (
-              <>
-                {pickMachine ? (
-                  <MachinePicker
-                    machines={machines}
-                    value={selected}
-                    disabled={busy}
-                    onChange={(next) => {
-                      setChoice(next);
-                      setError(null);
-                    }}
-                  />
+      <h3
+        id={formId + "-title"}
+        key={current}
+        ref={focusLinkStep}
+        tabIndex={-1}
+        className="text-sm font-medium outline-none"
+      >
+        {pickMachine || unnamed ? gt`Link a machine` : gt`Link ${{ targetName }}`}
+      </h3>
+      <p className="text-xs text-muted-foreground">{gt`Agents here can then launch, message and wait on threads there. Revoke it in that machine's Sharing & access.`}</p>
+      {steps.length > 1 && !useExisting ? (
+        <WizardSteps
+          steps={[
+            gt({ context: "wizard step title" })`Machine`,
+            gt({ context: "wizard step title" })`Access`,
+          ]}
+          currentStep={steps.indexOf(current)}
+          summaries={[target.kind === "none" ? null : targetName, null]}
+          showSummaries
+          isStepDisabled={(index) => busy || (index === 1 && !machineReady)}
+          onStepChange={(index) => {
+            const next = steps[index];
+            if (next !== undefined) setStep(next);
+          }}
+        />
+      ) : null}
+
+      <form
+        id={formId}
+        className="space-y-4"
+        autoComplete="off"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (finishesHere) void submit();
+          else if (machineReady) setStep("access");
+        }}
+      >
+        {current === "machine" ? (
+          <>
+            {pickMachine ? (
+              <MachinePicker
+                machines={machines}
+                value={selected}
+                disabled={busy}
+                onChange={(next) => {
+                  setChoice(next);
+                  setError(null);
+                }}
+              />
+            ) : null}
+            {asksAddress ? (
+              <label className="block space-y-1.5">
+                <span className="block text-xs font-medium text-foreground">
+                  <T>Address</T>
+                </span>
+                <Input
+                  value={address}
+                  onChange={(event) => setAddress(event.target.value)}
+                  placeholder="https://machine.tailnet.ts.net"
+                  disabled={busy}
+                  nativeInput
+                  spellCheck={false}
+                />
+                {target.kind === "machine" ? (
+                  <span className="block text-xs text-muted-foreground">
+                    {unnamed ? (
+                      <T>
+                        This app has no address for a machine that another machine can reach. Enter
+                        its https or Tailscale address.
+                      </T>
+                    ) : (
+                      <T>
+                        This app has no address for <Var>{target.label}</Var> that another machine
+                        can reach. Enter its https or Tailscale address.
+                      </T>
+                    )}
+                  </span>
                 ) : null}
-                {asksAddress ? (
+              </label>
+            ) : null}
+            {/* Reconnecting may find an address, so it is offered before one is asked for. */}
+            {asksAddress && !machineReady && waiting !== null && machine !== undefined ? (
+              <LinkPairingWait machine={machine} pairing={waiting} disabled={busy} />
+            ) : null}
+          </>
+        ) : (
+          <>
+            {item.url !== undefined && target.kind === "machine" ? (
+              <p className="truncate text-xs text-muted-foreground">{item.url}</p>
+            ) : null}
+            {useExisting ? null : (
+              <>
+                {needsAddress ? <LinkAddressWarning address={address} /> : null}
+                {canMint ? null : waiting !== null && machine !== undefined ? (
+                  <LinkPairingWait
+                    machine={machine}
+                    pairing={waiting}
+                    disabled={busy}
+                    onUseCode={() => setManualFor(targetKey)}
+                  />
+                ) : (
                   <label className="block space-y-1.5">
                     <span className="block text-xs font-medium text-foreground">
-                      <T>Address</T>
+                      <T>Pairing code</T>
                     </span>
                     <Input
-                      value={address}
-                      onChange={(event) => setAddress(event.target.value)}
-                      placeholder="https://machine.tailnet.ts.net"
+                      data-broadcast-field
+                      value={pairingCode}
+                      onChange={(event) => setPasted({ key: targetKey, code: event.target.value })}
+                      placeholder={gt`Paste the code`}
                       disabled={busy}
+                      autoComplete="one-time-code"
                       nativeInput
                       spellCheck={false}
                     />
-                    {target.kind === "machine" ? (
+                    {pairing.kind === "manual" && pairing.denied ? (
                       <span className="block text-xs text-muted-foreground">
-                        {unnamed ? (
-                          <T>
-                            This app has no address for a machine that another machine can reach.
-                            Enter its https or Tailscale address.
-                          </T>
-                        ) : (
-                          <T>
-                            This app has no address for <Var>{target.label}</Var> that another
-                            machine can reach. Enter its https or Tailscale address.
-                          </T>
-                        )}
+                        <T>
+                          Your session on <Var>{targetName}</Var> cannot create pairing codes.
+                        </T>
                       </span>
                     ) : null}
+                    <span className="block text-xs text-muted-foreground">
+                      {unnamed ? (
+                        <T>
+                          Create a link on a machine: Settings → Sharing & access → Authorized
+                          clients → Create link, then paste its code here.
+                        </T>
+                      ) : (
+                        <T>
+                          Create a link on <Var>{targetName}</Var>: Settings → Sharing & access →
+                          Authorized clients → Create link, then paste its code here.
+                        </T>
+                      )}
+                    </span>
                   </label>
-                ) : null}
-                {/* Reconnecting may find an address, so it is offered before one is asked for. */}
-                {asksAddress && !machineReady && waiting !== null && machine !== undefined ? (
-                  <LinkPairingWait machine={machine} pairing={waiting} disabled={busy} />
-                ) : null}
-              </>
-            ) : (
-              <>
-                {item.url !== undefined && target.kind === "machine" ? (
-                  <p className="truncate text-xs text-muted-foreground">{item.url}</p>
-                ) : null}
-                {useExisting ? null : (
-                  <>
-                    {needsAddress ? <LinkAddressWarning address={address} /> : null}
-                    {canMint ? null : waiting !== null && machine !== undefined ? (
-                      <LinkPairingWait
-                        machine={machine}
-                        pairing={waiting}
-                        disabled={busy}
-                        onUseCode={() => setManualFor(targetKey)}
-                      />
-                    ) : (
-                      <label className="block space-y-1.5">
-                        <span className="block text-xs font-medium text-foreground">
-                          <T>Pairing code</T>
-                        </span>
-                        <Input
-                          data-broadcast-field
-                          value={pairingCode}
-                          onChange={(event) =>
-                            setPasted({ key: targetKey, code: event.target.value })
-                          }
-                          placeholder={gt`Paste the code`}
-                          disabled={busy}
-                          autoComplete="one-time-code"
-                          nativeInput
-                          spellCheck={false}
-                        />
-                        {pairing.kind === "manual" && pairing.denied ? (
-                          <span className="block text-xs text-muted-foreground">
-                            <T>
-                              Your session on <Var>{targetName}</Var> cannot create pairing codes.
-                            </T>
-                          </span>
-                        ) : null}
-                        <span className="block text-xs text-muted-foreground">
-                          {unnamed ? (
-                            <T>
-                              Create a link on a machine: Settings → Sharing & access → Authorized
-                              clients → Create link, then paste its code here.
-                            </T>
-                          ) : (
-                            <T>
-                              Create a link on <Var>{targetName}</Var>: Settings → Sharing & access
-                              → Authorized clients → Create link, then paste its code here.
-                            </T>
-                          )}
-                        </span>
-                      </label>
-                    )}
-                    <LinkAccessPicker value={access} onChange={setAccess} disabled={busy} />
-                  </>
                 )}
+                <LinkAccessPicker value={access} onChange={setAccess} disabled={busy} />
               </>
             )}
-            {useExisting ? (
-              <p className="text-xs text-muted-foreground">
-                <T>
-                  This environment is already linked to <Var>{targetName}</Var>. The agent can use
-                  that link as it is; change its access in Settings → Environments.
-                </T>
-              </p>
-            ) : null}
-            {error !== null ? (
-              <p role="alert" className="text-xs text-destructive">
-                {error}
-              </p>
-            ) : null}
-          </form>
-        </WizardPanel>
-        <WizardFooter>
-          {current === "access" && steps.length > 1 ? (
-            <Button
-              variant="outline"
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setStep("machine");
-                setError(null);
-              }}
-            >
-              <T>Back</T>
-            </Button>
-          ) : (
-            <Button variant="outline" type="button" disabled={busy} onClick={close}>
-              <T>Cancel</T>
-            </Button>
-          )}
+          </>
+        )}
+        {useExisting ? (
+          <p className="text-xs text-muted-foreground">
+            <T>
+              This environment is already linked to <Var>{targetName}</Var>. The agent can use that
+              link as it is; change its access in Settings → Environments.
+            </T>
+          </p>
+        ) : null}
+        {error !== null ? (
+          <p role="alert" className="text-xs text-destructive">
+            {error}
+          </p>
+        ) : null}
+      </form>
+      <div className="flex flex-wrap justify-end gap-2">
+        {current === "access" && steps.length > 1 ? (
           <Button
-            form={formId}
-            type="submit"
-            disabled={busy || (finishesHere ? !ready : !machineReady)}
+            variant="outline"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setStep("machine");
+              setError(null);
+            }}
           >
-            {busy
-              ? gt`Linking…`
-              : useExisting
-                ? gt`Use this link`
-                : finishesHere
-                  ? gt({ context: "verb, button that links two machines" })`Link`
-                  : gt`Continue`}
+            <T>Back</T>
           </Button>
-        </WizardFooter>
-      </WizardPopup>
-    </Dialog>
+        ) : (
+          <Button variant="outline" type="button" disabled={busy} onClick={props.onClose}>
+            <T>Cancel</T>
+          </Button>
+        )}
+        <Button
+          form={formId}
+          type="submit"
+          disabled={busy || (finishesHere ? !ready : !machineReady)}
+        >
+          {busy
+            ? gt`Linking…`
+            : useExisting
+              ? gt`Use this link`
+              : finishesHere
+                ? gt({ context: "verb, button that links two machines" })`Link`
+                : gt`Continue`}
+        </Button>
+      </div>
+    </section>
   );
 }
 
