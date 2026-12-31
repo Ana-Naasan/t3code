@@ -1,4 +1,4 @@
-// Reads secrets that settings point at through a configured secret provider. Each read, including
+// Reads secrets that settings point at through a configured secret provider. Each cacheable read, including
 // a failed one, is held for the server's life so rebuilds never re-prompt an unlock; `invalidate`
 // (the Settings refresh) and a `fresh` read are the only ways to read again.
 import type { SecretReference, ServerSettings } from "@t3tools/contracts";
@@ -78,18 +78,22 @@ export const make = Effect.fn("SecretResolver.make")(function* (options: {
       : { driver, config: config.value, configKey: JSON.stringify(config.value) };
   };
 
+  const shouldCache = (reference: SecretReference, plan: ReadablePlan) =>
+    plan.driver.definition.shouldCache?.(reference.reference) !== false;
+
   const isCached = (reference: SecretReference, plan: ReadablePlan) =>
-    cache.get(cacheKey(reference))?.config === plan.configKey;
+    shouldCache(reference, plan) && cache.get(cacheKey(reference))?.config === plan.configKey;
 
   const answer = (
     references: ReadonlyArray<SecretReference>,
     plans: ReadonlyArray<ReadablePlan | undefined>,
+    answered?: ReadonlyMap<string, string | undefined>,
   ) =>
     references.map((reference, index) => {
+      const key = cacheKey(reference);
+      if (answered?.has(key)) return answered.get(key);
       const plan = plans[index];
-      return plan !== undefined && isCached(reference, plan)
-        ? cache.get(cacheKey(reference))?.value
-        : undefined;
+      return plan !== undefined && isCached(reference, plan) ? cache.get(key)?.value : undefined;
     });
 
   // Cache hits answer without the lock, so a read waiting on an unlock never stalls a cached one.
@@ -134,14 +138,15 @@ export const make = Effect.fn("SecretResolver.make")(function* (options: {
             const value = values[index];
             const readable = value !== undefined && value.trim() !== "";
             answered.set(cacheKey(reference), value);
-            if (!fresh || readable || !isCached(reference, plan)) {
+            if (
+              shouldCache(reference, plan) &&
+              (!fresh || readable || !isCached(reference, plan))
+            ) {
               cache.set(cacheKey(reference), { config: plan.configKey, value });
             }
           });
         }
-        return fresh
-          ? references.map((reference) => answered.get(cacheKey(reference)))
-          : answer(references, plans);
+        return answer(references, plans, answered);
       }),
     );
   }, Effect.provideContext(context));

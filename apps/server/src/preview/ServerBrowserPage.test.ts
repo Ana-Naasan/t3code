@@ -16,7 +16,12 @@ import {
   vi,
 } from "vite-plus/test";
 
+// oxlint-disable-next-line effecttsgo/node-builtin-import -- Generating P-256 PKCS#8 test keys for CDP WebAuthn.
+import * as NodeCrypto from "node:crypto";
 import * as NodeVM from "node:vm";
+import * as Redacted from "effect/Redacted";
+
+import { ApprovedLogin, ApprovedPasskey } from "./ApprovedLogin.ts";
 
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import { SessionControl } from "./SessionControl.ts";
@@ -217,6 +222,139 @@ describe("server browser element refs", () => {
     await page.setContent("<button onclick=\"this.textContent='clicked'\">replacement</button>");
     await expect(ServerBrowserPage.click(page, { locator, timeoutMs: 100 })).rejects.toThrow();
     expect(await page.locator("button").textContent()).toBe("replacement");
+  });
+
+  it("fills only an approved top-level HTTPS field and masks it in snapshots", async () => {
+    const value = "928461";
+    const origin = "https://login.example";
+    const login = (selector: string, expiresAt = Number.MAX_SAFE_INTEGER) =>
+      new ApprovedLogin({
+        origin,
+        expiresAt,
+        field: "totp",
+        selector,
+        value: Redacted.make(value),
+      });
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<input id="code"><input id="other">
+          <form action="https://elsewhere.example/"><input id="redirect"></form>
+          <iframe srcdoc="<input id=child>"></iframe>`,
+      }),
+    );
+    await page.goto(origin);
+    expect(JSON.stringify(login("#code"))).not.toContain(value);
+    for (const selector of ["input", "#child", "#redirect", "invalid["]) {
+      expect(await login(selector).apply(cdp)).toBe(false);
+    }
+    expect(await login("#code", 1).apply(cdp)).toBe(false);
+    expect(await login("#code").apply(cdp)).toBe(true);
+    expect(await page.locator("#code").inputValue()).toBe(value);
+    expect((await takeSnapshot()).accessibilityTree).not.toContain(value);
+    for (const url of [
+      "https://login.example:444",
+      "https://login.example.evil",
+      "http://login.example",
+    ]) {
+      await page.goto(url);
+      expect(await login("#code").apply(cdp)).toBe(false);
+      expect(await page.locator("#code").inputValue()).toBe("");
+    }
+    await page.goto(origin);
+    expect(
+      await new ApprovedLogin({
+        origin,
+        expiresAt: Number.MAX_SAFE_INTEGER,
+        field: "email_otp",
+        selector: "#other",
+        value: Redacted.make("654321"),
+      }).apply(cdp),
+    ).toBe(true);
+    expect(await page.locator("#other").inputValue()).toBe("654321");
+    expect((await takeSnapshot()).accessibilityTree).not.toContain("654321");
+  });
+
+  it("asserts an approved software passkey via an ephemeral virtual authenticator and cleans up", async () => {
+    const origin = "https://login.example";
+    const { privateKey } = NodeCrypto.generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+    const privateKeyBase64 = Buffer.from(
+      privateKey.export({ type: "pkcs8", format: "der" }),
+    ).toString("base64");
+    const credentialIdBytes = Buffer.from("passkey-cred-1");
+    const credentialIdBase64 = credentialIdBytes.toString("base64");
+    const userHandleBase64 = Buffer.from("user-handle-9").toString("base64");
+
+    const passkey = (
+      overrides: { origin?: string; rpId?: string; selector?: string; expiresAt?: number } = {},
+    ) =>
+      new ApprovedPasskey({
+        origin: overrides.origin ?? origin,
+        expiresAt: overrides.expiresAt ?? Number.MAX_SAFE_INTEGER,
+        selector: overrides.selector ?? "#passkey-btn",
+        credentialId: credentialIdBase64,
+        privateKey: Redacted.make(privateKeyBase64),
+        rpId: overrides.rpId ?? "login.example",
+        userHandle: userHandleBase64,
+        userName: "ci@login.example",
+        timeoutMs: 3_000,
+      });
+
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<button id="passkey-btn">Sign in with passkey</button>
+          <output id="out"></output>
+          <script>
+            document.getElementById("passkey-btn").addEventListener("click", async () => {
+              try {
+                const cred = await navigator.credentials.get({
+                  publicKey: {
+                    challenge: new Uint8Array([1, 2, 3, 4, 5, 6, 7, 8]),
+                    rpId: location.hostname,
+                    userVerification: "required",
+                    timeout: 400,
+                  },
+                });
+                const id = btoa(String.fromCharCode(...new Uint8Array(cred.rawId)));
+                const handle = btoa(String.fromCharCode(...new Uint8Array(cred.response.userHandle)));
+                document.getElementById("out").textContent = id + "|" + handle + "|" + cred.response.signature.byteLength;
+              } catch (err) {
+                document.getElementById("out").textContent = "ERR:" + err.name;
+              }
+            });
+          </script>`,
+      }),
+    );
+
+    await page.goto(origin);
+    expect(JSON.stringify(passkey())).not.toContain(privateKeyBase64);
+    expect(await passkey({ rpId: "other.example" }).apply(cdp)).toBe(false);
+    expect(await passkey({ expiresAt: 1 }).apply(cdp)).toBe(false);
+    expect(await passkey({ selector: "#missing" }).apply(cdp)).toBe(false);
+
+    expect(await passkey().apply(cdp)).toBe(true);
+    await expect
+      .poll(() => page.locator("#out").textContent())
+      .toContain(`${credentialIdBase64}|${userHandleBase64}|`);
+
+    // Virtual authenticator must have been torn down; a subsequent click must not resolve with our key.
+    await page.locator("#out").evaluate((el) => {
+      el.textContent = "";
+    });
+    await page.locator("#passkey-btn").click();
+    await expect
+      .poll(() => page.locator("#out").textContent(), { timeout: 2_000 })
+      .toMatch(/^ERR:/);
+
+    for (const url of [
+      "https://login.example:444",
+      "https://login.example.evil",
+      "http://login.example",
+    ]) {
+      await page.goto(url);
+      expect(await passkey().apply(cdp)).toBe(false);
+    }
   });
 
   it("targets iframe input refs and preserves the parent form", async () => {

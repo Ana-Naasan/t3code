@@ -39,6 +39,7 @@ function fakeDriver(
       label: "Fake",
       configSchema: FakeConfig,
       isReference: (reference) => reference.startsWith("fake://"),
+      shouldCache: (reference) => !reference.endsWith("#totp"),
       referencePlaceholder: "fake://item",
       invalidReferenceMessage: "Use fake://item.",
     }),
@@ -74,6 +75,29 @@ describe("SecretResolver", () => {
       assert.deepStrictEqual(yield* resolver.read([token]), ["sk-live"]);
       assert.deepStrictEqual(yield* resolver.read([token]), ["sk-live"]);
       assert.deepStrictEqual(reads, [{ account: "a", references: ["fake://openai"] }]);
+    }).pipe(Effect.provide(resolverLayer(driver)));
+  });
+
+  it.effect("never retains expiring codes or their failures alongside cached passwords", () => {
+    const codes = ["012345", undefined, "654321"];
+    const { driver, reads } = fakeDriver((_, reference) =>
+      reference.endsWith("#totp") ? codes.shift() : "password",
+    );
+    return Effect.gen(function* () {
+      const resolver = yield* SecretResolver.SecretResolver;
+      const password = ref("fake://entry");
+      const code = ref("fake://entry#totp");
+      assert.deepStrictEqual(yield* resolver.read([code, password, code], { fresh: true }), [
+        "012345",
+        "password",
+        "012345",
+      ]);
+      assert.deepStrictEqual(yield* resolver.read([code, password]), [undefined, "password"]);
+      assert.deepStrictEqual(yield* resolver.read([code, password]), ["654321", "password"]);
+      assert.deepStrictEqual(
+        reads.map((read) => read.references),
+        [[code.reference, password.reference], [code.reference], [code.reference]],
+      );
     }).pipe(Effect.provide(resolverLayer(driver)));
   });
 

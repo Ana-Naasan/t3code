@@ -1,6 +1,8 @@
 # Secrets
 
 Keep credentials in 1Password instead of storing raw values in T3 Code, and let agents request one-off secrets in a private card instead of chat history.
+For recurring sign-ins to approved websites, see [Approved browser logins with KeePassXC](./agent-login.md).
+
 
 > Note: **Settings → Secrets** is in preview and may not appear in every build. In-thread secret request cards from agents work everywhere.
 
