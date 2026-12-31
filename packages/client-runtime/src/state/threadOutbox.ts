@@ -146,3 +146,99 @@ export function pendingThreadCreationShell(
     deletedAt: null,
   });
 }
+
+export type PreparedTurnDeliveryDependencies = {
+  current(): { revision: number; authorized: boolean; connected: boolean };
+  prepare(): Promise<string>;
+  lookup(commandId: string): Promise<boolean>;
+  send(commandId: string, blob: string): Promise<void>;
+};
+
+function isTransientPreparedTurnSendFailure(error: unknown): boolean {
+  if (typeof error === "object" && error !== null && "_tag" in error) {
+    const tag = error._tag;
+    return tag === "ConnectionTransientError" ||
+      tag === "RpcClientError" ||
+      tag === "EnvironmentRpcUnavailableError" ||
+      tag === "EnvironmentNotRegisteredError";
+  }
+  const message = error instanceof Error
+    ? error.message
+    : typeof error === "string"
+      ? error
+      : typeof error === "object" && error !== null && "message" in error && typeof error.message === "string"
+        ? error.message
+        : "";
+  return /(?:network|connection|transport|timeout|temporar(?:y|ily)|unavailable|disconnected)/i.test(message);
+}
+
+/** Deliver one prepared queued turn, using command lookup to avoid duplicate accepted sends. */
+export async function deliverPreparedTurn(
+  commandId: string,
+  revision: number,
+  deps: PreparedTurnDeliveryDependencies,
+): Promise<"sent" | "wait" | "cancelled"> {
+  const isCurrentAndAuthorized = (): boolean => {
+    const state = deps.current();
+    return state.revision === revision && state.authorized;
+  };
+
+  let state = deps.current();
+  if (state.revision !== revision || !state.authorized) return "cancelled";
+  if (!state.connected) return "wait";
+
+  // A queued retry may follow a send whose acknowledgement was lost.
+  try {
+    if (await deps.lookup(commandId)) return "sent";
+  } catch {
+    return "wait";
+  }
+
+  if (!isCurrentAndAuthorized()) return "cancelled";
+  state = deps.current();
+  if (!state.connected) return "wait";
+
+  let blob: string;
+  try {
+    blob = await deps.prepare();
+  } catch {
+    return isCurrentAndAuthorized() ? "wait" : "cancelled";
+  }
+
+  if (!isCurrentAndAuthorized()) return "cancelled";
+  state = deps.current();
+  if (!state.connected) return "wait";
+
+  try {
+    await deps.send(commandId, blob);
+    return "sent";
+  } catch (firstError) {
+    if (!isTransientPreparedTurnSendFailure(firstError)) {
+      return isCurrentAndAuthorized() ? "wait" : "cancelled";
+    }
+
+    // Resolve the outcome before considering a retry; lookup failure leaves acceptance uncertain.
+    let accepted: boolean;
+    try {
+      accepted = await deps.lookup(commandId);
+    } catch {
+      return "wait";
+    }
+    if (accepted) return "sent";
+    if (!isCurrentAndAuthorized()) return "cancelled";
+    state = deps.current();
+    if (!state.connected) return "wait";
+
+    try {
+      await deps.send(commandId, blob);
+      return "sent";
+    } catch {
+      // Do not retry again. A final lookup can still confirm an accepted send.
+      try {
+        return await deps.lookup(commandId) ? "sent" : "wait";
+      } catch {
+        return "wait";
+      }
+    }
+  }
+}
