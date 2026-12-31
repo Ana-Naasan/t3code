@@ -67,6 +67,7 @@ export function pendingReplies(
         (/\bif at all(?=\s*(?:\p{P}|$))/iu.test(
           sentence
             .slice(response.index + response[0].length)
+            .replace(/[*_~`]+(?=\p{L})/gu, "")
             .split(/\b(?:and|but|then)\b/i, 1)[0] ?? "",
         ) ||
           /\b(?:if|whether|unless|suppose|assuming|not yet)\b/i.test(
