@@ -156,5 +156,79 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  const relocateTurns = async (
+    from: ScopedThreadRef,
+    to: ScopedThreadRef,
+    items: readonly { turnKey: string; commandId: CommandId }[],
+  ): Promise<boolean> => {
+    if (from.environmentId !== to.environmentId || items.length === 0) return false;
+    const keys = items.map(({ turnKey }) => turnKey);
+    if (new Set(keys).size !== keys.length) return false;
+
+    const sourceKeys = keys.map((turnKey) => keyOf(from, turnKey));
+    const destinationKeys = keys.map((turnKey) => keyOf(to, turnKey));
+    if (new Set(destinationKeys).size !== destinationKeys.length) return false;
+
+    const now = Date.now();
+    const sources: UnconfirmedSideChatFork[] = [];
+    try {
+      for (let i = 0; i < items.length; i++) {
+        const key = sourceKeys[i]!;
+        const raw = written.has(key)
+          ? (written.get(key) === null ? null : encode(written.get(key)!))
+          : storage().getItem(key);
+        const fork = raw === null ? null : Option.getOrNull(decode(raw));
+        if (fork === null || fork.commandId !== items[i]!.commandId) return false;
+        const createdAt = fork.createdAt ?? now;
+        if (now - createdAt >= expirationMs) return false;
+        sources.push(fork.createdAt === undefined ? { ...fork, createdAt } : fork);
+      }
+      for (const key of destinationKeys) {
+        const raw = written.has(key)
+          ? (written.get(key) === null ? null : encode(written.get(key)!))
+          : storage().getItem(key);
+        if (raw !== null && Option.getOrNull(decode(raw)) !== null) return false;
+      }
+    } catch {
+      return false;
+    }
+
+    const allKeys = [...sourceKeys, ...destinationKeys];
+    const original = new Map<string, string | null>();
+    try {
+      for (const key of allKeys) original.set(key, storage().getItem(key));
+    } catch {
+      return false;
+    }
+
+    const writeRaw = (key: string, value: string | null) => {
+      if (value === null) {
+        const result = storage().removeItem(key);
+        if (result !== undefined) throw new Error("asynchronous removal cannot be committed atomically");
+      } else storage().setItem(key, value);
+    };
+
+    try {
+      for (let i = 0; i < items.length; i++) writeRaw(sourceKeys[i]!, null);
+      for (let i = 0; i < items.length; i++) writeRaw(destinationKeys[i]!, encode(sources[i]!));
+      for (const key of sourceKeys) written.set(key, null);
+      for (let i = 0; i < items.length; i++) written.set(destinationKeys[i]!, sources[i]!);
+      return true;
+    } catch {
+      let restored = true;
+      for (const key of allKeys) {
+        try {
+          writeRaw(key, original.get(key) ?? null);
+        } catch {
+          restored = false;
+        }
+      }
+      if (restored) {
+        for (const key of allKeys) written.delete(key);
+      }
+      return false;
+    }
+  };
+
+  return { write, clear, readReusable, relocateTurns };
 }
