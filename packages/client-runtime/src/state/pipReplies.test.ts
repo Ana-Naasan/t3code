@@ -48,5 +48,8 @@ it("does not mistake a request to check for a reply for evidence of one", () => 
   expect(
     names("Waiting on Hana.", "Hana replied and asked us to call if at all possible."),
   ).toEqual([]);
+  expect(names("Waiting on Hana.", "Hana replied asking us to call if at all possible.")).toEqual(
+    [],
+  );
   expect(names("Waiting on Hana.", "Please check whether Hana replied.")).toEqual(["Hana"]);
 });

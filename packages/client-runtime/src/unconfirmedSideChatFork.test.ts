@@ -1,4 +1,4 @@
-import { CommandId, EnvironmentId, ThreadId } from "@t3tools/contracts";
+import { CommandId, EnvironmentId, MessageId, ThreadId } from "@t3tools/contracts";
 import { expect, it } from "vite-plus/test";
 
 import { makeUnconfirmedSideChatForks } from "./unconfirmedSideChatFork.ts";
@@ -56,4 +56,19 @@ it("preserves a peer's newer attempt when clearing a cached command", () => {
   expect(makeUnconfirmedSideChatForks(() => storage).readReusable(parent, () => null)).toEqual(
     next,
   );
+});
+
+it("forgets a completed identical turn even when session storage is unavailable", () => {
+  const parent = { environmentId: EnvironmentId.make("e"), threadId: ThreadId.make("p") };
+  const forks = makeUnconfirmedSideChatForks(() => {
+    throw new Error("storage unavailable");
+  });
+  const commandId = CommandId.make("first");
+  forks.write(
+    parent,
+    { commandId, targetThreadId: ThreadId.make("first"), messageId: MessageId.make("m") },
+    "same",
+  );
+  forks.clear(parent, commandId, "same");
+  expect(forks.readReusable(parent, () => null, "same")).toBeNull();
 });

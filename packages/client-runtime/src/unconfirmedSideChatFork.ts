@@ -124,6 +124,8 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
           return;
         }
       } catch {
+        // Forget the known local attempt without removing a possibly different durable one.
+        written.set(key, null);
         return;
       }
     }
