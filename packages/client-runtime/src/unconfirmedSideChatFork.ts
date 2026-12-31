@@ -156,5 +156,62 @@ export function makeUnconfirmedSideChatForks(storage: () => UnconfirmedSideChatF
     return null;
   };
 
-  return { write, clear, readReusable };
+  const amendTurns = async (
+    parent: ScopedThreadRef,
+    items: readonly {
+      turnKey: string;
+      commandId: CommandId;
+      next: UnconfirmedSideChatFork | null;
+    }[],
+  ): Promise<boolean> => {
+    const keys = items.map(({ turnKey }) => keyOf(parent, turnKey));
+    if (new Set(keys).size !== keys.length) return false;
+
+    const originals: Array<{ key: string; raw: string | null; fork: UnconfirmedSideChatFork }> = [];
+    try {
+      const store = storage();
+      for (let i = 0; i < items.length; i++) {
+        const item = items[i]!;
+        const current = read(parent, item.turnKey);
+        if (current === null || current.commandId !== item.commandId) return false;
+        const createdAt = current.createdAt ?? Date.now();
+        if (Date.now() - createdAt >= expirationMs) return false;
+        if (removing.has(keys[i]!)) return false;
+        originals.push({ key: keys[i]!, raw: store.getItem(keys[i]!), fork: current });
+      }
+
+      const replacements = items.map(({ next }) =>
+        next === null ? null : { ...next, createdAt: Date.now() },
+      );
+      let completed = 0;
+      try {
+        for (; completed < originals.length; completed++) {
+          const replacement = replacements[completed];
+          if (replacement === null) await store.removeItem(originals[completed]!.key);
+          else store.setItem(originals[completed]!.key, encode(replacement));
+        }
+      } catch {
+        for (let i = completed; i >= 0; i--) {
+          const original = originals[i];
+          if (original === undefined) continue;
+          try {
+            if (original.raw === null) await store.removeItem(original.key);
+            else store.setItem(original.key, original.raw);
+          } catch {}
+        }
+        return false;
+      }
+
+      for (let i = 0; i < originals.length; i++) {
+        const replacement = replacements[i];
+        if (replacement === null) written.set(originals[i]!.key, null);
+        else written.set(originals[i]!.key, replacement);
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  return { write, clear, readReusable, amendTurns };
 }
