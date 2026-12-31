@@ -98,6 +98,8 @@ This installs an AppArmor profile for Chrome's sandbox plus missing libraries an
 
 ## Link another environment
 
+For a self-hosted controller and private workers, see the [Pip worker network](../../infra/worker-network/README.md).
+
 Link two T3 Code machines so agents on one can launch, message, delegate to, and manage threads on the other.
 
 1. On the source machine, open **Settings → Environments → Linked environments → Link** (or drag from one machine's `+` to another on the Environments map, or run `t3 environment link <address> --pairing-code <code> --access <mode>`). Use **Link several…** or `--from <file>` for batch linking. Update both machines first: older versions refuse links unless **Settings → Labs → Linked environments** is on (or `"linkedEnvironmentsEnabled": true` in `userdata/settings.json`).

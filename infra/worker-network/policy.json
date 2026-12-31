@@ -1,0 +1,13 @@
+{
+  "tagOwners": {
+    "tag:pip-controller": [],
+    "tag:pip-worker": []
+  },
+  "acls": [
+    {
+      "action": "accept",
+      "src": ["tag:pip-controller"],
+      "dst": ["tag:pip-worker:13773"]
+    }
+  ]
+}
