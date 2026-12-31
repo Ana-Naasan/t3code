@@ -1609,6 +1609,7 @@ it("groups deferred work below project scripts and launches with context", async
   const current = board.getByRole("button", { name: /render/ });
   await expect.poll(() => current.element().lastElementChild?.textContent).toBe("1");
   await expect.element(page.getByText(item.context)).toBeVisible();
+  await expect.element(board.getByText("Render scenarios", { exact: true })).toBeVisible();
 
   await current.click();
   await expect.element(page.getByText(item.context)).not.toBeInTheDocument();

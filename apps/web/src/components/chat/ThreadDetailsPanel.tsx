@@ -286,7 +286,6 @@ export function ThreadDetailsPanel(props: ThreadDetailsPanelProps) {
                   <TodoBoard
                     environmentId={props.environmentId}
                     activeProjectId={props.projectId}
-                    scratchWorkspaceRoot={scratchWorkspaceRoot}
                   />
                 )}
               </>
