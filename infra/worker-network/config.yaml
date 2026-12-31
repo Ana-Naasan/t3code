@@ -1,0 +1,41 @@
+# The compose service supplies the public HTTPS name and ACME hostname.
+server_url: https://control.example.invalid
+listen_addr: 0.0.0.0:443
+metrics_listen_addr: 127.0.0.1:9090
+grpc_listen_addr: 127.0.0.1:50443
+tls_letsencrypt_hostname: ""
+tls_letsencrypt_challenge_type: TLS-ALPN-01
+tls_letsencrypt_cache_dir: /var/lib/headscale/acme
+noise:
+  private_key_path: /var/lib/headscale/noise.key
+prefixes:
+  v4: 100.64.0.0/10
+  v6: fd7a:115c:a1e0::/48
+  allocation: sequential
+database:
+  type: sqlite
+  sqlite:
+    path: /var/lib/headscale/db.sqlite
+    write_ahead_log: true
+policy:
+  mode: file
+  path: /etc/headscale/policy.json
+dns:
+  magic_dns: false
+  override_local_dns: false
+derp:
+  server:
+    enabled: true
+    region_id: 999
+    region_code: pip
+    region_name: Pip
+    verify_clients: true
+    stun_listen_addr: 0.0.0.0:3478
+    private_key_path: /var/lib/headscale/derp.key
+    automatically_add_embedded_derp_region: true
+  urls: []
+  paths: []
+  auto_update_enabled: false
+disable_check_updates: true
+taildrop:
+  enabled: false
