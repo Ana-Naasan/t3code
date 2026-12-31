@@ -35,6 +35,9 @@ export const installAirDrop = Effect.fn("desktop.airDrop.install")(function* () 
       handler: Effect.fn("desktop.airDrop.command")(function* (command, event) {
         if (!event) return yield* new AirDropError({ cause: "Missing app window" });
         if (command.action === "start") {
+          // Notify the previous renderer before routing events to the new owner.
+          const previous = receiver.state().sessionId;
+          if (previous !== null && owner !== event.sender.id) receiver.stop(previous);
           owner = event.sender.id;
           return yield* Effect.tryPromise({
             try: () => receiver.start(command.sessionId),

@@ -1815,7 +1815,7 @@ const make = Effect.gen(function* () {
 
   // FORK:BEGIN pip
   // A restarted coordinator must read the destination again. Only keep IDs for the current run.
-  let pipReads: { runId: RunId; destinations: Set<ThreadId> } | undefined;
+  let pipReads: { runId: RunId; destinations: Map<ThreadId, number> } | undefined;
   // FORK:END pip
 
   const loadReadableThread = Effect.fn("OrchestratorMcpService.loadReadableThread")(function* (
@@ -4283,11 +4283,17 @@ const make = Effect.gen(function* () {
         timeline.hasEarlier || start > 0 ? (items[0]?.position ?? null) : null;
       if (!readPastEnd) observe?.(view === "messages" ? "agentMessages" : "agentActivity", page);
       // FORK:BEGIN pip
-      if (pipRun && !readPastEnd && firstPage) {
+      if (
+        pipRun &&
+        !readPastEnd &&
+        firstPage &&
+        (view === "messages" ||
+          items.some((item) => item.type === "user_message" || item.type === "assistant_message"))
+      ) {
         if (pipReads?.runId !== pipRun.id) {
-          pipReads = { runId: pipRun.id, destinations: new Set() };
+          pipReads = { runId: pipRun.id, destinations: new Map() };
         }
-        pipReads.destinations.add(shell.id);
+        pipReads.destinations.set(shell.id, DateTime.toEpochMillis(target.thread.updatedAt));
       }
       // FORK:END pip
       return {
@@ -4316,15 +4322,6 @@ const make = Effect.gen(function* () {
           "Pip needs a live request and a different destination thread.",
         );
       }
-      if (
-        ownerRun &&
-        (pipReads?.runId !== ownerRun.id || !pipReads.destinations.has(input.threadId))
-      ) {
-        return yield* failure(
-          "thread_not_sendable",
-          "Read the latest messages in this destination with t3_thread_read before sending work from Pip.",
-        );
-      }
       // T3 persists command receipts. Retrying a handoff with a fresh tool call ID must reuse it.
       const key = ownerRun
         ? `pip:${stablePart(ownerRun.id)}:${stablePart(input.threadId)}`
@@ -4332,6 +4329,23 @@ const make = Effect.gen(function* () {
       // Provider reconnections can replace the session namespace mid-run.
       const receiptScope =
         ownerRun && parent ? { ...scope, requestNamespace: `pip:${parent.thread.id}` } : scope;
+      const commandId = stableCommandId({
+        scope: receiptScope,
+        requestKey: key,
+        operation: "thread-send",
+      });
+      if (
+        ownerRun &&
+        (pipReads?.runId !== ownerRun.id ||
+          pipReads.destinations.get(input.threadId) !==
+            DateTime.toEpochMillis(target.thread.updatedAt)) &&
+        !(yield* threadManagement.hasAcceptedReceipt(commandId))
+      ) {
+        return yield* failure(
+          "thread_not_sendable",
+          "Read the latest messages in this destination with t3_thread_read before sending work from Pip.",
+        );
+      }
       // FORK:END pip
       const messageId = stableOperationMessageId({
         scope: receiptScope,
@@ -4341,11 +4355,7 @@ const make = Effect.gen(function* () {
       const result = yield* threadManagement
         .sendToThread({
           projectId: target.thread.projectId,
-          commandId: stableCommandId({
-            scope: receiptScope,
-            requestKey: key,
-            operation: "thread-send",
-          }),
+          commandId,
           threadId: input.threadId,
           ...(parent === undefined ? {} : { senderThreadId: parent.thread.id }),
           // A linked environment's agent has no thread here; the link names it.

@@ -64,10 +64,14 @@ jobs:
         if: steps.mirror.outputs.ahead != '0'
         id: merge
         run: |
-          git checkout -B sync/upstream-main origin/main
-          if git merge --no-edit upstream/main; then
+          base=origin/main
+          if git show-ref --verify --quiet refs/remotes/origin/sync/upstream-main; then
+            base=origin/sync/upstream-main
+          fi
+          git checkout -B sync/upstream-main "$base"
+          if git merge --no-edit origin/main && git merge --no-edit upstream/main; then
             echo "status=clean" >> "$GITHUB_OUTPUT"
-            git push --force-with-lease origin sync/upstream-main
+            git push origin sync/upstream-main
           else
             echo "status=conflict" >> "$GITHUB_OUTPUT"
             git diff --name-only --diff-filter=U > /tmp/conflicts.txt

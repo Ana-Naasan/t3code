@@ -38,3 +38,8 @@ it("shows the source sentence and ignores unfinished answers", () => {
     ]),
   ).toEqual([{ name: "Hana", evidence: text }]);
 });
+
+it("does not mistake a request to check for a reply for evidence of one", () => {
+  expect(names("Waiting on Hana.", "Check if Hana replied, then update me.")).toEqual(["Hana"]);
+  expect(names("Waiting on Hana.", "Please check whether Hana replied.")).toEqual(["Hana"]);
+});

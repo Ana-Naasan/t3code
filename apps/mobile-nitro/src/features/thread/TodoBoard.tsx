@@ -46,7 +46,12 @@ export function TodoBoard({
   const change = (item: TodoItem) =>
     runAtomCommand(appAtomRegistry, serverEnvironment.updateTodo, {
       environmentId,
-      input: { projectId, id: item.id, status: history ? "open" : "done" },
+      input: {
+        projectId,
+        id: item.id,
+        generation: item.generation ?? 0,
+        status: history ? "open" : "done",
+      },
     });
 
   if (!items?.length) return null;

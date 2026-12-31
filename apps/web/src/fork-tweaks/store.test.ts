@@ -122,6 +122,29 @@ describe("fork-tweaks store", () => {
     expect(storage.getItem(FORK_TWEAKS_STORAGE_KEY)).toBeNull();
   });
 
+  it("keeps a rejected Pip toggle local and merges peer edits on recovery", () => {
+    const save = storage.setItem.bind(storage);
+    storage.setItem = () => {
+      throw new Error("quota");
+    };
+    setForkTweakEnabled("pip", false);
+    expect(isForkTweakEnabled("pip")).toBe(false);
+    storage.setItem = save;
+    save(FORK_TWEAKS_STORAGE_KEY, JSON.stringify({ peer: true }));
+    setForkTweakEnabled("quiet-badge", true, SAMPLE_TWEAKS);
+    resetForkTweaksStoreCacheForTests();
+    expect(getForkTweakOverrides()).toEqual({ peer: true, pip: false, "quiet-badge": true });
+  });
+
+  it("keeps the default visible when removing the final override fails", () => {
+    setForkTweakEnabled("pip", false);
+    storage.removeItem = () => {
+      throw new Error("blocked");
+    };
+    resetForkTweak("pip");
+    expect(isForkTweakEnabled("pip")).toBe(true);
+  });
+
   it("recovers gracefully from corrupt localStorage JSON", () => {
     storage.setItem(FORK_TWEAKS_STORAGE_KEY, "{not-valid-json");
     resetForkTweaksStoreCacheForTests();

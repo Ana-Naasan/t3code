@@ -263,6 +263,7 @@ function TodoCard({
                 input: {
                   projectId: item.projectId,
                   id: item.id,
+                  generation: item.generation ?? 0,
                   status: history ? "open" : "done",
                 },
               })

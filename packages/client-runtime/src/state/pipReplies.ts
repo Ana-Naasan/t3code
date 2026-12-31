@@ -60,7 +60,9 @@ export function pendingReplies(
           });
         }
       }
-      const reply = sentence.includes("not yet") ? undefined : answered.exec(sentence)?.[1];
+      // A conditional or a request to check for a reply is not evidence of one.
+      if (/\b(?:if|whether|unless|suppose|assuming|not yet)\b/i.test(sentence)) continue;
+      const reply = answered.exec(sentence)?.[1];
       if (reply) pending.delete(reply.toLowerCase().replace(/^@/, ""));
       const plainReply =
         /^([a-z]+) (?:has )?(?:replied|responded|approved|confirmed|answered)\b/.exec(sentence);
@@ -77,20 +79,25 @@ export function pendingReplies(
 export const readPipReplies = Effect.fn("pip.readReplies")(function* (ids: readonly ThreadId[]) {
   const visible = new Set(ids);
   const candidates = new Set<ThreadId>();
+  const fallback = new Set<ThreadId>();
   for (const query of ["waiting", "awaiting", "asked"]) {
     const result = yield* request(rpc.searchThreads, { query, limit: 50 });
     for (const m of result.matches) {
+      if (!visible.has(m.threadId)) continue;
+      fallback.add(m.threadId);
       const snippet = m.snippet.replace(/\*\*/g, "");
-      if (
-        visible.has(m.threadId) &&
-        (waiting.test(snippet) || asked.test(snippet) || lowercaseRequest.test(snippet))
-      )
+      if (waiting.test(snippet) || asked.test(snippet) || lowercaseRequest.test(snippet))
         candidates.add(m.threadId);
     }
   }
   const results = [];
-  let incomplete = candidates.size > 8;
-  for (const threadId of ids.filter((id) => candidates.has(id)).slice(0, 8)) {
+  // Search returns a single snippet per thread. Prefer strong evidence but check other hits too.
+  const ranked = [
+    ...ids.filter((id) => candidates.has(id)),
+    ...ids.filter((id) => fallback.has(id) && !candidates.has(id)),
+  ];
+  let incomplete = ranked.length > 8;
+  for (const threadId of ranked.slice(0, 8)) {
     const result = yield* Effect.option(
       request(rpc.getThreadProjection, {
         threadId,

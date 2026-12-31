@@ -13,10 +13,16 @@ const make = Effect.gen(function* () {
   const random = yield* SecureRandom.SecureRandom;
   const changes = yield* PubSub.sliding<ProjectId>(32);
   const ready = yield* Effect.cached(
-    sql`CREATE TABLE IF NOT EXISTS fork_todos (
+    Effect.gen(function* () {
+      yield* sql`CREATE TABLE IF NOT EXISTS fork_todos (
  id TEXT PRIMARY KEY, projectId TEXT NOT NULL, source TEXT NOT NULL,
  title TEXT NOT NULL COLLATE NOCASE, context TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'open', threadId TEXT)`.pipe(Effect.mapError(failure)),
+ status TEXT NOT NULL DEFAULT 'open', threadId TEXT, generation INTEGER NOT NULL DEFAULT 0)`;
+      const columns = yield* sql<{ name: string }>`PRAGMA table_info(fork_todos)`;
+      if (!columns.some((column) => column.name === "generation")) {
+        yield* sql`ALTER TABLE fork_todos ADD COLUMN generation INTEGER NOT NULL DEFAULT 0`;
+      }
+    }).pipe(sql.withTransaction, Effect.mapError(failure)),
   );
   const list = Effect.fn("Todos.list")(function* (projectId: ProjectId) {
     yield* ready;
@@ -59,14 +65,25 @@ const make = Effect.gen(function* () {
     id,
     projectId,
     status,
+    generation = 0,
     threadId,
   }: typeof TodoUpdate.Type) {
     yield* ready;
     if ((status === "started") !== (threadId !== undefined)) return yield* failure();
-    const rows =
-      yield* sql`UPDATE fork_todos SET status=${status},threadId=${threadId ?? null} WHERE id=${id} AND projectId=${projectId} RETURNING id`.pipe(
-        Effect.mapError(failure),
-      );
+    if (status === "claim") {
+      // The persisted open generation names one launch receipt across clients and restarts.
+      const current = yield* sql`SELECT id FROM fork_todos WHERE id=${id} AND projectId=${projectId}
+        AND generation=${generation} AND status='open'`.pipe(Effect.mapError(failure));
+      if (!current.length) return yield* failure();
+      return { id };
+    }
+    const rows = yield* sql`UPDATE fork_todos SET status=${status},threadId=${threadId ?? null},
+      generation=generation+${status === "open" ? 1 : 0}
+      WHERE id=${id} AND projectId=${projectId} AND generation=${generation}
+      AND ((${status}='open' AND status IN ('done','started'))
+        OR (${status}<>'open' AND status='open')
+        OR (${status}='started' AND status='started' AND threadId=${threadId ?? null}))
+      RETURNING id`.pipe(Effect.mapError(failure));
     if (!rows.length) return yield* failure();
     yield* PubSub.publish(changes, projectId);
     return { id };

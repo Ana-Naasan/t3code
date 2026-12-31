@@ -32,7 +32,13 @@ it.layer(layer.pipe(Layer.provide(Layer.merge(Sqlite.layerMemory, NodeCrypto.lay
         yield* todos.update({ projectId, id: item.id, status: "started", threadId });
         assert.strictEqual((yield* todos.list(projectId)).items[0]?.threadId, threadId);
         yield* todos.update({ projectId, id: item.id, status: "open" });
-        assert.deepEqual((yield* todos.list(projectId)).items, [item]);
+        assert.deepEqual((yield* todos.list(projectId)).items, [{ ...item, generation: 1 }]);
+        const stale = { projectId, id: item.id, generation: 0 };
+        assert.isTrue(yield* Effect.isFailure(todos.update({ ...stale, status: "claim" })));
+        assert.isTrue(
+          yield* Effect.isFailure(todos.update({ ...stale, status: "started", threadId })),
+        );
+        yield* todos.update({ ...stale, generation: 1, status: "claim" });
       }),
     );
   },

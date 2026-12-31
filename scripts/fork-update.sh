@@ -115,19 +115,34 @@ if [[ "$BUILD_DESKTOP" == true ]]; then
       exit 1
     fi
     MOUNT_DIR="$(mktemp -d /tmp/t3-fork-dmg.XXXXXX)"
+    STAGE=""
+    MOUNTED=false
+    cleanup_install() {
+      if [[ -n "$STAGE" ]]; then
+        if [[ -d "$STAGE/previous.app" && ! -e "$APP_DEST" ]]; then
+          mv "$STAGE/previous.app" "$APP_DEST" || echo "Restore from $STAGE/previous.app" >&2
+        fi
+        if [[ ! -e "$STAGE/previous.app" ]]; then rm -rf "$STAGE"; fi
+      fi
+      if [[ "$MOUNTED" == true ]]; then hdiutil detach "$MOUNT_DIR" -quiet || true; fi
+      rmdir "$MOUNT_DIR" || true
+      rm -rf "$CLEAN_TMPDIR"
+    }
+    trap cleanup_install EXIT
     hdiutil attach "$DMG_PATH" -nobrowse -quiet -mountpoint "$MOUNT_DIR"
+    MOUNTED=true
     SOURCE_APP="$(find "$MOUNT_DIR" -maxdepth 1 -name '*.app' | head -n 1)"
     if [[ -z "$SOURCE_APP" ]]; then
-      hdiutil detach "$MOUNT_DIR" -quiet || true
-      rmdir "$MOUNT_DIR" || true
       echo "No .app bundle found inside $DMG_PATH" >&2
       exit 1
     fi
     echo "Installing to $APP_DEST..."
-    rm -rf "$APP_DEST"
-    ditto "$SOURCE_APP" "$APP_DEST"
-    hdiutil detach "$MOUNT_DIR" -quiet
-    rmdir "$MOUNT_DIR" || true
+    STAGE="$(mktemp -d "${APP_DEST}.install.XXXXXX")"
+    ditto "$SOURCE_APP" "$STAGE/next.app"
+    diff -qr "$SOURCE_APP" "$STAGE/next.app"
+    if [[ -e "$APP_DEST" ]]; then mv "$APP_DEST" "$STAGE/previous.app"; fi
+    mv "$STAGE/next.app" "$APP_DEST"
+    rm -rf "$STAGE/previous.app"
     echo "Installed $APP_DEST"
   fi
 else

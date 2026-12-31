@@ -38,7 +38,15 @@ export function TodoBoard({
   const send = useAtomCommand(threadEnvironment.startTodo, { reportFailure: false });
   const update = useAtomCommand(serverEnvironment.updateTodo);
   const change = (item: TodoItem) =>
-    update({ environmentId, input: { projectId, id: item.id, status: history ? "open" : "done" } });
+    update({
+      environmentId,
+      input: {
+        projectId,
+        id: item.id,
+        generation: item.generation ?? 0,
+        status: history ? "open" : "done",
+      },
+    });
   if (!items?.length) return null;
   const count = items.filter((item) => item.status === "open").length;
   async function start(item: TodoItem) {

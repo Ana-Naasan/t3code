@@ -11,6 +11,9 @@ const EMPTY_OVERRIDES: ForkTweakOverrides = Object.freeze({});
 const listeners = new Set<() => void>();
 let cachedRaw: string | null | undefined;
 let cachedOverrides: ForkTweakOverrides = EMPTY_OVERRIDES;
+// Only overlay edits that could not be persisted. Other tabs still own unrelated keys.
+const pending = new Map<string, boolean | undefined>();
+let readable = false;
 let storageListenerAttached = false;
 
 function getStorage(): Storage | null {
@@ -46,6 +49,7 @@ function parseOverrides(raw: string | null): ForkTweakOverrides {
 }
 
 function readOverridesSnapshot(): ForkTweakOverrides {
+  readable = false;
   const storage = getStorage();
   if (!storage) return cachedOverrides;
   let raw: string | null = null;
@@ -54,30 +58,43 @@ function readOverridesSnapshot(): ForkTweakOverrides {
   } catch {
     return cachedOverrides;
   }
+  readable = true;
   if (raw === cachedRaw) {
     return cachedOverrides;
   }
   cachedRaw = raw;
-  cachedOverrides = parseOverrides(raw);
+  const merged = { ...parseOverrides(raw) };
+  for (const [key, value] of pending) {
+    if (value === undefined) delete merged[key];
+    else merged[key] = value;
+  }
+  cachedOverrides = Object.freeze(merged);
   return cachedOverrides;
 }
 
-function writeOverrides(next: ForkTweakOverrides): void {
+function writeOverrides(next: ForkTweakOverrides, id?: ForkTweakId): void {
+  if (id === undefined) {
+    for (const key of Object.keys(cachedOverrides)) pending.set(key, undefined);
+  } else {
+    pending.set(id, next[id]);
+  }
   const keys = Object.keys(next);
   const frozen = keys.length === 0 ? EMPTY_OVERRIDES : Object.freeze({ ...next });
   const serialized = keys.length === 0 ? null : JSON.stringify(frozen);
 
-  cachedRaw = serialized;
+  cachedRaw = undefined;
   cachedOverrides = frozen;
 
   const storage = getStorage();
-  if (storage) {
+  if (storage && readable) {
     try {
       if (serialized === null) {
         storage.removeItem(FORK_TWEAKS_STORAGE_KEY);
       } else {
         storage.setItem(FORK_TWEAKS_STORAGE_KEY, serialized);
       }
+      cachedRaw = serialized;
+      pending.clear();
     } catch {
       // Ignore storage quota / privacy mode failures; in-memory state stays updated.
     }
@@ -144,7 +161,7 @@ export function setForkTweakEnabled(
   } else {
     next[id] = enabled;
   }
-  writeOverrides(next);
+  writeOverrides(next, id);
 }
 
 export function resetForkTweak(id: ForkTweakId): void {
@@ -152,7 +169,7 @@ export function resetForkTweak(id: ForkTweakId): void {
   if (!(id in current)) return;
   const next: Record<string, boolean> = { ...current };
   delete next[id];
-  writeOverrides(next);
+  writeOverrides(next, id);
 }
 
 export function resetAllForkTweaks(): void {
@@ -164,6 +181,8 @@ export function resetAllForkTweaks(): void {
 export function resetForkTweaksStoreCacheForTests(): void {
   cachedRaw = undefined;
   cachedOverrides = EMPTY_OVERRIDES;
+  pending.clear();
+  readable = false;
 }
 
 export function useForkTweak(

@@ -17,6 +17,7 @@ import { pipThreads } from "./pipThreads";
 import { useGT } from "gt-react";
 import { MessageCirclePlusIcon } from "lucide-react";
 import pipAvatar from "~/assets/pip.svg";
+import { useForkTweak } from "~/fork-tweaks/store";
 import { useOpenPip } from "~/hooks/useOpenPip";
 import { SidebarMenuButton, useSidebar } from "../ui/sidebar";
 import { Button } from "../ui/button";
@@ -26,17 +27,19 @@ export function PipShortcut() {
   const [open, setOpen] = useState(false);
   const pip = useOpenPip();
   const { isMobile, setOpenMobile } = useSidebar();
-  if (!pip) return null;
+  const enabled = useForkTweak("pip");
+  const connected = useConnectedEnvironmentIds();
+  if (!enabled || connected.length === 0) return null;
   const launch = (withSource = false) => {
     if (isMobile) setOpenMobile(false);
-    void pip.launch(withSource);
+    void pip?.launch(withSource);
   };
   return (
     <div className="flex items-center gap-1">
       <SidebarMenuButton
         size="lg"
         className="h-14 min-w-0 flex-1"
-        isActive={pip.active === true}
+        isActive={pip?.active === true}
         onClick={() => setOpen(true)}
       >
         <img src={pipAvatar} alt="" className="size-10 shrink-0" />
@@ -48,17 +51,19 @@ export function PipShortcut() {
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogPopup className="w-full max-w-xl">
           <DialogHeader>
-            <div className="flex items-center gap-3 pr-8">
+            <div className="flex flex-wrap items-center gap-3 pr-8">
               <img src={pipAvatar} alt="" className="size-10" />
               <DialogTitle>{gt`Pip · All projects`}</DialogTitle>
-              <Button
-                className="ml-auto"
-                variant="outline"
-                onClick={() => {
-                  setOpen(false);
-                  launch();
-                }}
-              >{gt`Ask Pip`}</Button>
+              {pip && (
+                <Button
+                  className="ml-auto"
+                  variant="outline"
+                  onClick={() => {
+                    setOpen(false);
+                    launch();
+                  }}
+                >{gt`Ask Pip`}</Button>
+              )}
             </div>
           </DialogHeader>
           <DialogPanel>
@@ -73,7 +78,7 @@ export function PipShortcut() {
           </DialogPanel>
         </DialogPopup>
       </Dialog>
-      {pip.active === false && (
+      {pip?.active === false && (
         <Button
           size="icon"
           variant="ghost"
