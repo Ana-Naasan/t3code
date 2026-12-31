@@ -1,29 +1,35 @@
-import { TodoError, type TodoItem, type TodoUpdate, type ProjectId } from "@t3tools/contracts";
+import {
+  TodoError,
+  type TodoItem,
+  type TodoUpdate,
+  type ProjectId,
+  type ThreadId,
+  type OrchestrationV2ThreadLaunchInput,
+} from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as SqlClient from "effect/sql/SqlClient";
+import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 
 const failure = () => new TodoError({ message: "Could not access the to-do board." });
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const random = yield* SecureRandom.SecureRandom;
+  const writes = yield* Semaphore.make(1);
   const changes = yield* PubSub.sliding<ProjectId>(32);
   const ready = yield* Effect.cached(
     Effect.gen(function* () {
       yield* sql`CREATE TABLE IF NOT EXISTS fork_todos (
  id TEXT PRIMARY KEY, projectId TEXT NOT NULL, source TEXT NOT NULL,
  title TEXT NOT NULL COLLATE NOCASE, context TEXT NOT NULL,
- status TEXT NOT NULL DEFAULT 'open', threadId TEXT, generation INTEGER NOT NULL DEFAULT 0, claimed INTEGER NOT NULL DEFAULT 0)`;
+ status TEXT NOT NULL DEFAULT 'open', threadId TEXT, generation INTEGER NOT NULL DEFAULT 0)`;
       const columns = yield* sql<{ name: string }>`PRAGMA table_info(fork_todos)`;
       if (!columns.some((column) => column.name === "generation")) {
         yield* sql`ALTER TABLE fork_todos ADD COLUMN generation INTEGER NOT NULL DEFAULT 0`;
-      }
-      if (!columns.some((column) => column.name === "claimed")) {
-        yield* sql`ALTER TABLE fork_todos ADD COLUMN claimed INTEGER NOT NULL DEFAULT 0`;
       }
     }).pipe(sql.withTransaction, Effect.mapError(failure)),
   );
@@ -73,29 +79,48 @@ const make = Effect.gen(function* () {
   }: typeof TodoUpdate.Type) {
     yield* ready;
     if ((status === "started") !== (threadId !== undefined)) return yield* failure();
-    if (status === "claim") {
-      // The persisted open generation names one launch receipt across clients and restarts.
-      const current =
-        yield* sql`UPDATE fork_todos SET claimed=1 WHERE id=${id} AND projectId=${projectId}
-        AND generation=${generation} AND status='open' RETURNING id`.pipe(Effect.mapError(failure));
-      if (!current.length) return yield* failure();
-      yield* PubSub.publish(changes, projectId);
-      return { id };
-    }
-    const rows =
-      yield* sql`UPDATE fork_todos SET status=${status},claimed=0,threadId=${threadId ?? null},
+    const rows = yield* sql`UPDATE fork_todos SET status=${status},threadId=${threadId ?? null},
       generation=generation+${status === "open" ? 1 : 0}
       WHERE id=${id} AND projectId=${projectId} AND generation=${generation}
       AND ((${status}='open' AND status IN ('done','started'))
-        OR (${status}='started' AND status='open')
-        OR (${status}='done' AND status='open' AND claimed=0)
+        OR (${status}<>'open' AND status='open')
         OR (${status}='started' AND status='started' AND threadId=${threadId ?? null}))
       RETURNING id`.pipe(Effect.mapError(failure));
     if (!rows.length) return yield* failure();
     yield* PubSub.publish(changes, projectId);
     return { id };
   });
-  return { subscribe, add, update, list };
+  // Hold the permit only for a server-side launch. A disconnected client cannot strand a card.
+  const launch = <A extends { readonly threadId: ThreadId }, E, R>(
+    input: Pick<OrchestrationV2ThreadLaunchInput, "todo" | "projectId" | "commandId" | "threadId">,
+    dispatch: Effect.Effect<A, E, R>,
+  ) => {
+    const { todo, projectId } = input;
+    if (!todo) return dispatch;
+    return writes.withPermits(1)(
+      Effect.gen(function* () {
+        yield* ready;
+        const { id, generation } = todo;
+        const key = `todo-${id}-${generation}`;
+        if (input.commandId !== `start-${key}` || input.threadId !== key) return yield* failure();
+        const rows = yield* sql`SELECT id FROM fork_todos WHERE id=${id} AND projectId=${projectId}
+        AND generation=${generation} AND (status='open' OR (status='started' AND threadId=${key}))`.pipe(
+          Effect.mapError(failure),
+        );
+        if (!rows.length) return yield* failure();
+        const result = yield* dispatch;
+        yield* update({ id, projectId, generation, status: "started", threadId: result.threadId });
+        return result;
+      }),
+    );
+  };
+  return {
+    subscribe,
+    add,
+    launch,
+    update: (input: typeof TodoUpdate.Type) => writes.withPermits(1)(update(input)),
+    list,
+  };
 });
 export class Todos extends Context.Service<Todos, Effect.Success<typeof make>>()("t3/todos") {}
 export const layer = Layer.effect(Todos, make);

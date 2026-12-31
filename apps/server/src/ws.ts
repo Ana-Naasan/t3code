@@ -3865,54 +3865,57 @@ const layerWsRpc = (
               Effect.andThen(
                 startup
                   .enqueueCommand(
-                    Effect.gen(function* () {
-                      const projectCheckStartedAt =
-                        input.workspaceStrategy.type === "worktree" &&
-                        input.workspaceStrategy.baseRef === undefined
-                          ? DateTime.formatIso(yield* DateTime.now)
-                          : undefined;
-                      const workspaceStrategy =
-                        yield* threadLaunch.resolveClientWorkspaceStrategy(input);
-                      yield* threadLaunch.checkWorktreeBase({
-                        commandId: input.commandId,
-                        projectId: input.projectId,
-                        workspaceStrategy,
-                      });
-                      return yield* ThreadMessageIntake.launchThread({
-                        ...(projectCheckStartedAt && { projectCheckStartedAt }),
-                        commandId: input.commandId,
-                        ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
-                        ...(input.reuseExistingThread === undefined
-                          ? {}
-                          : { reuseExistingThread: input.reuseExistingThread }),
-                        projectId: input.projectId,
-                        title: input.title,
-                        ...(input.generateTitle === undefined
-                          ? {}
-                          : { generateTitle: input.generateTitle }),
-                        modelSelection: input.modelSelection,
-                        runtimeMode: input.runtimeMode,
-                        interactionMode: input.interactionMode,
-                        workspaceStrategy,
-                        ...(input.group === undefined ? {} : { group: input.group }),
-                        ...(input.initialMessage === undefined
-                          ? {}
-                          : {
-                              initialMessage: {
-                                ...(input.initialMessage.messageId === undefined
-                                  ? {}
-                                  : { messageId: input.initialMessage.messageId }),
-                                text: input.initialMessage.text,
-                                attachments: input.initialMessage.attachments,
-                                ...(input.initialMessage.context === undefined
-                                  ? {}
-                                  : { context: input.initialMessage.context }),
-                              },
-                            }),
-                        createdBy: "user",
-                        creationSource: input.creationSource ?? "web",
-                      });
-                    }).pipe(Effect.provide(intakeContext)),
+                    todos.launch(
+                      input,
+                      Effect.gen(function* () {
+                        const projectCheckStartedAt =
+                          input.workspaceStrategy.type === "worktree" &&
+                          input.workspaceStrategy.baseRef === undefined
+                            ? DateTime.formatIso(yield* DateTime.now)
+                            : undefined;
+                        const workspaceStrategy =
+                          yield* threadLaunch.resolveClientWorkspaceStrategy(input);
+                        yield* threadLaunch.checkWorktreeBase({
+                          commandId: input.commandId,
+                          projectId: input.projectId,
+                          workspaceStrategy,
+                        });
+                        return yield* ThreadMessageIntake.launchThread({
+                          ...(projectCheckStartedAt && { projectCheckStartedAt }),
+                          commandId: input.commandId,
+                          ...(input.threadId === undefined ? {} : { threadId: input.threadId }),
+                          ...(input.reuseExistingThread === undefined
+                            ? {}
+                            : { reuseExistingThread: input.reuseExistingThread }),
+                          projectId: input.projectId,
+                          title: input.title,
+                          ...(input.generateTitle === undefined
+                            ? {}
+                            : { generateTitle: input.generateTitle }),
+                          modelSelection: input.modelSelection,
+                          runtimeMode: input.runtimeMode,
+                          interactionMode: input.interactionMode,
+                          workspaceStrategy,
+                          ...(input.group === undefined ? {} : { group: input.group }),
+                          ...(input.initialMessage === undefined
+                            ? {}
+                            : {
+                                initialMessage: {
+                                  ...(input.initialMessage.messageId === undefined
+                                    ? {}
+                                    : { messageId: input.initialMessage.messageId }),
+                                  text: input.initialMessage.text,
+                                  attachments: input.initialMessage.attachments,
+                                  ...(input.initialMessage.context === undefined
+                                    ? {}
+                                    : { context: input.initialMessage.context }),
+                                },
+                              }),
+                          createdBy: "user",
+                          creationSource: input.creationSource ?? "web",
+                        });
+                      }).pipe(Effect.provide(intakeContext)),
+                    ),
                   )
                   .pipe(
                     // A resumed launch is a retry of one already counted.
@@ -3938,6 +3941,13 @@ const layerWsRpc = (
                       projection: projectThreadProjectionForWire(result.projection),
                     })),
                     Effect.catchTags({
+                      TodoError: (cause) =>
+                        new OrchestrationV2ThreadLaunchError({
+                          commandId: input.commandId,
+                          projectId: input.projectId,
+                          message: cause.message,
+                          cause,
+                        }),
                       AttachmentClaimError: (cause) =>
                         new OrchestrationV2ThreadLaunchError({
                           commandId: input.commandId,

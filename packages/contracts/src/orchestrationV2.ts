@@ -4603,6 +4603,7 @@ export const OrchestrationV2ArchivedShellSnapshot = withCompactShellWire(
 export type OrchestrationV2ArchivedShellSnapshot = typeof OrchestrationV2ArchivedShellSnapshot.Type;
 
 export const OrchestrationV2ThreadLaunchInput = Schema.Struct({
+  todo: Schema.optional(Schema.Struct({ id: Schema.String, generation: Schema.Number })),
   commandId: CommandId,
   creationSource: Schema.optional(OrchestrationV2CreationSource),
   threadId: Schema.optional(ThreadId),

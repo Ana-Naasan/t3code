@@ -116,7 +116,6 @@ export function TodoBoard({
                       action(m(msg("Start thread")), () => void start(item))}
                     {item.threadId && action(m(msg("Open thread")), () => visit(item.threadId!))}
                     {permitted &&
-                      !item.claimed &&
                       action(history ? m(msg("Reopen")) : m(msg("Done")), () => void change(item))}
                     {action(m(msg("Source")), () => visit(item.source))}
                   </View>

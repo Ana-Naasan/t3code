@@ -28,14 +28,9 @@ export const startTodo = Effect.fn("EnvironmentCommands.startTodo")(function* (i
     return yield* Effect.fail(translatableError(msg("No model is available on this environment.")));
   }
   const generation = item.generation ?? 0;
-  yield* requestGuarded(WS_METHODS.todosUpdate, {
-    id: item.id,
-    projectId,
-    generation,
-    status: "claim",
-  });
   const key = `todo-${item.id}-${generation}`;
   const launch = request(ORCHESTRATION_V2_WS_METHODS.launchThread, {
+    todo: { id: item.id, generation },
     commandId: CommandId.make(`start-${key}`),
     threadId: ThreadId.make(key),
     creationSource: input.source,

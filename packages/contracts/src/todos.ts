@@ -10,7 +10,6 @@ export const TodoItem = Schema.Struct({
   id: Schema.String,
   generation: Schema.optional(Schema.Number),
   projectId: ProjectId,
-  claimed: Schema.optional(Schema.Number),
   source: ThreadId,
   status: Schema.Literals(["open", "done", "started"]),
   threadId: Schema.NullOr(ThreadId),
@@ -20,7 +19,7 @@ export const TodoUpdate = Schema.Struct({
   id: Schema.String,
   generation: Schema.optional(Schema.Number),
   projectId: ProjectId,
-  status: Schema.Literals(["open", "done", "started", "claim"]),
+  status: Schema.Literals(["open", "done", "started"]),
   threadId: Schema.optional(ThreadId),
 });
 export class TodoError extends Schema.TaggedError<TodoError>()("TodoError", {
