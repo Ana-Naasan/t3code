@@ -13,6 +13,7 @@ it.layer(layer.pipe(Layer.provide(Layer.merge(Sqlite.layerMemory, NodeCrypto.lay
     it.effect("keeps deferred work in its project and records the launched thread", () =>
       Effect.gen(function* () {
         const todos = yield* Todos;
+        const noRun = () => Effect.succeed(false);
         const projectId = ProjectId.make("a");
         const input = {
           projectId,
@@ -35,23 +36,30 @@ it.layer(layer.pipe(Layer.provide(Layer.merge(Sqlite.layerMemory, NodeCrypto.lay
           threadId,
           commandId: CommandId.make(`start-${threadId}`),
         };
-        assert.isTrue(yield* Effect.isFailure(todos.launch(inputLaunch, Effect.fail("offline"))));
-        yield* todos.launch(inputLaunch, Effect.succeed({ threadId }));
-        yield* todos.launch(inputLaunch, Effect.succeed({ threadId }));
         assert.isTrue(
-          yield* Effect.isFailure(todos.update({ projectId, id: item.id, status: "done" })),
+          yield* Effect.isFailure(todos.launch(inputLaunch, Effect.fail("offline"), noRun)),
+        );
+        assert.isTrue(
+          yield* Effect.isFailure(
+            todos.launch(inputLaunch, Effect.fail("projection"), () => Effect.succeed(true)),
+          ),
         );
         assert.strictEqual((yield* todos.list(projectId)).items[0]?.threadId, threadId);
-        yield* todos.update({ projectId, id: item.id, status: "open" });
+        yield* todos.launch(inputLaunch, Effect.succeed({ threadId }), noRun);
+        assert.isTrue(
+          yield* Effect.isFailure(todos.update({ projectId, id: item.id, status: "done" }, noRun)),
+        );
+        assert.strictEqual((yield* todos.list(projectId)).items[0]?.threadId, threadId);
+        yield* todos.update({ projectId, id: item.id, status: "open" }, noRun);
         assert.deepEqual((yield* todos.list(projectId)).items, [{ ...item, generation: 1 }]);
         const stale = { projectId, id: item.id, generation: 0 };
         assert.isTrue(
-          yield* Effect.isFailure(todos.launch(inputLaunch, Effect.die("stale dispatch"))),
+          yield* Effect.isFailure(todos.launch(inputLaunch, Effect.die("stale dispatch"), noRun)),
         );
         assert.isTrue(
-          yield* Effect.isFailure(todos.update({ ...stale, status: "started", threadId })),
+          yield* Effect.isFailure(todos.update({ ...stale, status: "started", threadId }, noRun)),
         );
-        yield* todos.update({ ...stale, generation: 1, status: "done" });
+        yield* todos.update({ ...stale, generation: 1, status: "done" }, noRun);
       }),
     );
   },

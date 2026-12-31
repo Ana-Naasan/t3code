@@ -52,7 +52,7 @@ export function useOpenPip() {
     const unsubscribe = router.history.subscribe(() => {
       if (latestLaunch.get(router) === token) latestLaunch.delete(router);
     });
-    try {
+    const perform = async () => {
       const isCurrent = () =>
         latestLaunch.get(router) === token &&
         router.state.location.href === before.href &&
@@ -83,9 +83,8 @@ export function useOpenPip() {
         to: "/$environmentId/$threadId",
         params: buildThreadRouteParams(ref),
       });
-    } finally {
-      unsubscribe();
-    }
+    };
+    return perform().finally(unsubscribe);
   };
   return { active, launch };
 }

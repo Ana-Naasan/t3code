@@ -142,6 +142,7 @@ import {
   PersistChatAttachmentsError,
   RpcClientId,
   EnvironmentAuthorizationError,
+  type ProjectId,
   ThreadId,
   type TerminalMetadataStreamEvent,
   type PullRequestRef,
@@ -3476,6 +3477,12 @@ const layerWsRpc = (
         const scheduledTasks = yield* ScheduledTasks.ScheduledTaskService;
         // FORK:BEGIN todo-board
         const todos = yield* TodoBoard.Todos;
+        const hasTodoRun = (threadId: ThreadId, projectId: ProjectId) =>
+          threadManagement
+            .getThreadShell(threadId)
+            .pipe(
+              Effect.map((shell) => shell?.projectId === projectId && shell.latestRunId !== null),
+            );
         // FORK:END todo-board
         const homeWidgets = yield* HomeWidgets.HomeWidgetService;
         const workflows = yield* Workflows.Workflows;
@@ -3915,6 +3922,7 @@ const layerWsRpc = (
                           creationSource: input.creationSource ?? "web",
                         });
                       }).pipe(Effect.provide(intakeContext)),
+                      hasTodoRun,
                     ),
                   )
                   .pipe(
@@ -3938,6 +3946,7 @@ const layerWsRpc = (
                     ),
                     Effect.map((result) => ({
                       ...result,
+                      ...(input.todo ? { todoRecorded: true } : {}),
                       projection: projectThreadProjectionForWire(result.projection),
                     })),
                     Effect.catchTags({
@@ -4083,7 +4092,7 @@ const layerWsRpc = (
             ),
           // FORK:BEGIN todo-board
           [WS_METHODS.todosSubscribe]: ({ projectId }) => todos.subscribe(projectId),
-          [WS_METHODS.todosUpdate]: (input) => todos.update(input),
+          [WS_METHODS.todosUpdate]: (input) => todos.update(input, hasTodoRun),
           // FORK:END todo-board
           [WS_METHODS.homeWidgetsSubscribe]: (_input) => homeWidgets.subscribeList(),
           [WS_METHODS.homeWidgetsApplyEdits]: (input) =>

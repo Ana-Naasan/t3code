@@ -3,12 +3,13 @@ import {
   type TodoItem,
   type TodoUpdate,
   type ProjectId,
-  type ThreadId,
+  ThreadId,
   type OrchestrationV2ThreadLaunchInput,
 } from "@t3tools/contracts";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as PubSub from "effect/PubSub";
 import * as SqlClient from "effect/sql/SqlClient";
@@ -90,10 +91,23 @@ const make = Effect.gen(function* () {
     yield* PubSub.publish(changes, projectId);
     return { id };
   });
+  // Projection delivery can fail after a run is durable. An empty thread alone is not evidence.
+  const reconcile = Effect.fn("Todos.reconcile")(function* (
+    id: string,
+    generation: number,
+    projectId: ProjectId,
+    hasRun: (id: ThreadId, project: ProjectId) => Effect.Effect<boolean, unknown>,
+  ) {
+    const threadId = ThreadId.make(`todo-${id}-${generation}`);
+    if (!(yield* hasRun(threadId, projectId).pipe(Effect.mapError(failure)))) return false;
+    yield* update({ id, projectId, generation, status: "started", threadId });
+    return true;
+  });
   // Hold the permit only for a server-side launch. A disconnected client cannot strand a card.
   const launch = <A extends { readonly threadId: ThreadId }, E, R>(
     input: Pick<OrchestrationV2ThreadLaunchInput, "todo" | "projectId" | "commandId" | "threadId">,
     dispatch: Effect.Effect<A, E, R>,
+    hasRun: (id: ThreadId, project: ProjectId) => Effect.Effect<boolean, unknown>,
   ) => {
     const { todo, projectId } = input;
     if (!todo) return dispatch;
@@ -108,9 +122,23 @@ const make = Effect.gen(function* () {
           Effect.mapError(failure),
         );
         if (!rows.length) return yield* failure();
-        const result = yield* dispatch;
-        yield* update({ id, projectId, generation, status: "started", threadId: result.threadId });
-        return result;
+        return yield* Effect.uninterruptibleMask((restore) =>
+          Effect.gen(function* () {
+            const result = yield* Effect.exit(restore(dispatch));
+            if (Exit.isFailure(result)) {
+              yield* reconcile(id, generation, projectId, hasRun);
+              return yield* result;
+            }
+            yield* update({
+              id,
+              projectId,
+              generation,
+              status: "started",
+              threadId: result.value.threadId,
+            });
+            return result.value;
+          }),
+        );
       }),
     );
   };
@@ -118,7 +146,20 @@ const make = Effect.gen(function* () {
     subscribe,
     add,
     launch,
-    update: (input: typeof TodoUpdate.Type) => writes.withPermits(1)(update(input)),
+    update: (
+      input: typeof TodoUpdate.Type,
+      hasRun: (id: ThreadId, project: ProjectId) => Effect.Effect<boolean, unknown>,
+    ) =>
+      writes.withPermits(1)(
+        Effect.gen(function* () {
+          if (
+            input.status === "done" &&
+            (yield* reconcile(input.id, input.generation ?? 0, input.projectId, hasRun))
+          )
+            return { id: input.id };
+          return yield* update(input);
+        }),
+      ),
     list,
   };
 });

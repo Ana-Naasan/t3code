@@ -46,7 +46,9 @@ export const startTodo = Effect.fn("EnvironmentCommands.startTodo")(function* (i
       attachments: [],
     },
   });
-  const { threadId } = yield* resendAfterSocketLoss(launch);
+  const { threadId, todoRecorded } = yield* resendAfterSocketLoss(launch);
+  if (todoRecorded) return { threadId, recorded: true };
+  // Older servers only create the thread.
   const saved = yield* Effect.result(
     requestGuarded(WS_METHODS.todosUpdate, {
       id: item.id,
