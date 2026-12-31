@@ -17,17 +17,20 @@ export const KeePassXCSecretProviderConfig = Schema.Struct({
 });
 export type KeePassXCSecretProviderConfig = typeof KeePassXCSecretProviderConfig.Type;
 
+export function isValidEntryPath(entry: string): boolean {
+  if (!entry || entry.length > 1000 || /[#\p{Cc}]/u.test(entry) || entry.startsWith("-"))
+    return false;
+  return !entry
+    .split("/")
+    .some((part) => !part || part === "." || part === ".." || part !== part.trim());
+}
+
 export function parseReference(reference: string) {
   if (reference.length > 1024) return undefined;
   const match = /^keepassxc:\/\/([^#\p{Cc}]+)#(username|password|totp)$/u.exec(reference);
   if (!match) return undefined;
   const [, entry, field] = match;
-  if (
-    !entry ||
-    entry.startsWith("-") ||
-    entry.split("/").some((part) => !part || part === "." || part === ".." || part !== part.trim())
-  )
-    return undefined;
+  if (!entry || !isValidEntryPath(entry)) return undefined;
   return { entry, field };
 }
 

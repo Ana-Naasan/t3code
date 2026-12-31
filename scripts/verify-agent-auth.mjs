@@ -12,19 +12,27 @@ async function verifyPolicy() {
     "apps/server/src/secrets/AgentAuthPolicy.lean",
   ]);
   const decisions = stdout.trim().split(/\r?\n/);
-  const request = { projectId: "p", account: "ci", origin: "https://e.test", field: "totp" };
-  const grants = Array.from({ length: 32 }, (_, i) => ({
+  const origin = "https://e.test";
+  const grantFields = ["password", "totp", "email_otp", "passkey"];
+  const requestFields = ["totp", "email_otp", "passkey"];
+  const grants = Array.from({ length: 64 }, (_, i) => ({
     projectId: i & 1 ? "p" : "p2",
     account: i & 2 ? "ci" : "other",
-    origin: i & 4 ? request.origin : "https://e.test:444",
-    fields: [i & 8 ? "totp" : "password"],
-    expiresAt: i & 16 ? 100 : 99,
+    origin: i & 4 ? origin : "https://e.test:444",
+    fields: [grantFields[(i >> 3) % 4]],
+    expiresAt: i & 32 ? 100 : 99,
   }));
   let index = 0;
-  for (const first of grants) {
-    for (const second of grants) {
+  for (let i = 0; i < grants.length; i++) {
+    for (let j = 0; j < grants.length; j++) {
+      const request = {
+        projectId: "p",
+        account: "ci",
+        origin,
+        field: requestFields[(i + j) % 3],
+      };
       for (const now of [98, 99, 100]) {
-        const result = authorizeAgentAuth([first, second], request, now);
+        const result = authorizeAgentAuth([grants[i], grants[j]], request, now);
         NodeAssert.strictEqual(
           String(result),
           decisions[index],
@@ -45,6 +53,7 @@ const results = await Promise.allSettled([
     "run",
     "--maxWorkers=2",
     "apps/server/src/secrets/AgentAuthPolicy.test.ts",
+    "apps/server/src/secrets/EmailOtpReader.test.ts",
     "apps/server/src/mcp/toolkits/preview",
     "apps/server/src/mcp/McpHttpServer.test.ts",
     "apps/server/src/mcp/PreviewAutomationBroker.test.ts",

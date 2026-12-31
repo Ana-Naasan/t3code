@@ -24,6 +24,7 @@ function fillApprovedField(origin, selector, field, value, expiresAt) {
     username: ["text", "email", "tel"],
     password: ["password"],
     totp: ["text", "password", "tel", "number"],
+    email_otp: ["text", "password", "tel", "number"],
   };
   if (!types[field]?.includes(target.type)) return false;
   if (target.form && new URL(target.form.action).origin !== origin) return false;

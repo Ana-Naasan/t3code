@@ -560,8 +560,9 @@ it.effect(
           account: "ci",
           origin,
           entry: "Test/Service",
-          fields: ["totp"],
-          selectors: { totp: "#otp" },
+          fields: ["totp", "email_otp", "passkey"],
+          selectors: { totp: "#otp", email_otp: "#email-code", passkey: "#passkey-btn" },
+          emailOtp: { from: "no-reply@login.example.org" },
           expiresAt: 4102444800000,
         };
         const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
@@ -570,21 +571,42 @@ it.effect(
           path,
           yield* encode({
             vault: { databasePath: "/vault/ci.kdbx", keyFilePath: "/vault/ci.keyx" },
-            grants: [grant, { ...grant, projectId: "private", account: "other" }],
+            email: { host: "imap.example.org", port: 993, entry: "Email/Agent" },
+            grants: [
+              grant,
+              { ...grant, projectId: "private", account: "other" },
+              // Misconfigured email_otp (missing emailOtp policy) must not be advertised.
+              {
+                projectId: "project:mcp-test",
+                account: "incomplete",
+                origin,
+                fields: ["email_otp"],
+                selectors: { email_otp: "#email-code" },
+                expiresAt: 4102444800000,
+              },
+            ],
           }),
         );
         expect((yield* callTool("preview_login", { tabId })).structuredContent).toEqual({
-          available: [{ account: "ci", field: "totp" }],
+          available: [
+            { account: "ci", field: "totp" },
+            { account: "ci", field: "email_otp" },
+            { account: "ci", field: "passkey" },
+          ],
           filled: false,
         });
         expect(
           (yield* callTool("preview_login", { tabId, account: "other", field: "totp" })).isError,
         ).toBe(true);
+        expect(
+          (yield* callTool("preview_login", { tabId, account: "incomplete", field: "email_otp" }))
+            .isError,
+        ).toBe(true);
         yield* fs.remove(path);
         expect(
           (yield* callTool("preview_login", { tabId, account: "ci", field: "totp" })).isError,
         ).toBe(true);
-        expect(requests).toEqual([{}, {}, {}]);
+        expect(requests).toEqual([{}, {}, {}, {}]);
       }),
     ).pipe(Effect.provide(layerTest)),
 );

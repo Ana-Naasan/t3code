@@ -241,7 +241,7 @@ const PreviewRecordingStopTool = safeBrowserTool(
 const PreviewLoginTool = browserTool(
   Tool.make("preview_login", {
     description:
-      "On the server browser, pass just tabId to list approved account aliases and fields for the current site. Pass tabId, account and field to fill one configured input. Never read back a filled value. Does not submit.",
+      "On the server browser, pass just tabId to list approved account aliases and fields for the current site. Pass tabId, account and field to fill one configured input (username, password, totp, email_otp) or assert an approved software passkey. Never read back a filled value. Does not submit password forms.",
     parameters: Schema.Struct({
       tabId: PreviewTabId,
       account: Schema.optional(Schema.String),

@@ -1,6 +1,11 @@
 import { assert, it } from "@effect/vitest";
 
-import { type AgentAuthGrant, agentAuthAudit, authorizeAgentAuth } from "./AgentAuthPolicy.ts";
+import {
+  type AgentAuthGrant,
+  agentAuthAudit,
+  authorizeAgentAuth,
+  isValidPasskeyRpId,
+} from "./AgentAuthPolicy.ts";
 
 const scope = { projectId: "p1", account: "ci", origin: "https://login.example.org" };
 const request = { ...scope, field: "totp" } as const;
@@ -50,4 +55,28 @@ it("keeps denied input and additional properties out of the audit event", () => 
   const extra = { ...request, reference: "private", secret: "123456" };
   assert.deepEqual(agentAuthAudit(extra, "filled"), { ...request, outcome: "filled" });
   assert.deepEqual(agentAuthAudit(extra, "denied"), { outcome: "denied" });
+});
+
+it("authorizes email_otp and passkey fields with the same single-grant rules", () => {
+  for (const field of ["email_otp", "passkey"] as const) {
+    assert.isFalse(authorizeAgentAuth([grant], { ...scope, field }, 99));
+    assert.isTrue(
+      authorizeAgentAuth([{ ...scope, fields: [field], expiresAt: 100 }], { ...scope, field }, 99),
+    );
+    assert.isFalse(
+      authorizeAgentAuth([{ ...scope, fields: [field], expiresAt: 100 }], { ...scope, field }, 100),
+    );
+  }
+});
+
+it("validates passkey RP IDs against exact HTTPS origins and parent domains only", () => {
+  assert.isTrue(isValidPasskeyRpId("https://login.example.org", "login.example.org"));
+  assert.isTrue(isValidPasskeyRpId("https://login.example.org", "example.org"));
+  assert.isTrue(isValidPasskeyRpId("https://login.example.org:8443", "example.org"));
+  assert.isFalse(isValidPasskeyRpId("http://login.example.org", "example.org"));
+  assert.isFalse(isValidPasskeyRpId("https://login.example.org", "org"));
+  assert.isFalse(isValidPasskeyRpId("https://login.example.org", "other.org"));
+  assert.isFalse(isValidPasskeyRpId("https://notexample.org", "example.org"));
+  assert.isFalse(isValidPasskeyRpId("https://login.example.org", "Example.org"));
+  assert.isFalse(isValidPasskeyRpId("https://127.0.0.1", "127.0.0.1"));
 });

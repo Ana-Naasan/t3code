@@ -1,6 +1,12 @@
 import * as Schema from "effect/Schema";
 
-export const AgentAuthField = Schema.Literals(["username", "password", "totp"]);
+export const AgentAuthField = Schema.Literals([
+  "username",
+  "password",
+  "totp",
+  "email_otp",
+  "passkey",
+]);
 export type AgentAuthField = typeof AgentAuthField.Type;
 
 const Identifier = Schema.String.check(Schema.isPattern(/^[a-zA-Z0-9._:-]{1,128}$/u));
@@ -45,6 +51,23 @@ export function authorizeAgentAuth(
         now < grant.expiresAt,
     )
   );
+}
+
+export function isValidPasskeyRpId(origin: string, rpId: string): boolean {
+  const url = URL.parse(origin);
+  if (!url || url.protocol !== "https:" || url.origin !== origin) return false;
+  const hostname = url.hostname.toLowerCase();
+  if (!hostname || hostname.startsWith("[")) return false;
+  if (
+    !rpId ||
+    rpId.length > 253 ||
+    rpId !== rpId.toLowerCase() ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*$/.test(rpId)
+  )
+    return false;
+  // Reject IPv4 literals as RP IDs.
+  if (/^\d+(?:\.\d+)*$/.test(rpId)) return false;
+  return hostname === rpId || (rpId.includes(".") && hostname.endsWith(`.${rpId}`));
 }
 
 export function agentAuthAudit(request: AgentAuthRequest, outcome: "denied" | "failed" | "filled") {

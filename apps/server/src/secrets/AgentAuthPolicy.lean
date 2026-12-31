@@ -4,7 +4,7 @@
 namespace AgentAuthPolicy
 
 inductive Field where
-  | username | password | totp
+  | username | password | totp | email_otp | passkey
   deriving DecidableEq
 
 structure Request where
@@ -49,15 +49,29 @@ theorem denial_persists (valid grants request now later)
 end AgentAuthPolicy
 open AgentAuthPolicy
 
+def grantField (k : Nat) : Field :=
+  match k % 4 with
+  | 0 => .password
+  | 1 => .totp
+  | 2 => .email_otp
+  | _ => .passkey
+
+def requestField (k : Nat) : Field :=
+  match k % 3 with
+  | 0 => .totp
+  | 1 => .email_otp
+  | _ => .passkey
+
 def grant (i : Nat) : Grant :=
   ⟨if i.testBit 0 then "p" else "p2",
    if i.testBit 1 then "ci" else "other",
    if i.testBit 2 then "https://e.test" else "https://e.test:444",
-   if i.testBit 3 then [.totp] else [.password],
-   if i.testBit 4 then 100 else 99⟩
+   [grantField ((i >>> 3) % 4)],
+   if i.testBit 5 then 100 else 99⟩
 
 def main : IO Unit := do
-  for i in [:32] do
-    for j in [:32] do
+  for i in [:64] do
+    for j in [:64] do
+      let field := requestField (i + j)
       for now in [98, 99, 100] do
-        IO.println (authorize true [grant i, grant j] ⟨"p", "ci", "https://e.test", .totp⟩ now)
+        IO.println (authorize true [grant i, grant j] ⟨"p", "ci", "https://e.test", field⟩ now)
