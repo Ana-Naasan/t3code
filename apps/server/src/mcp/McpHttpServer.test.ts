@@ -12,6 +12,7 @@ import {
   ProviderInstanceId,
   ProviderInteractionMode,
   RuntimeMode,
+  SERVER_BROWSER_AUTOMATION_CLIENT_ID,
   ThreadId,
 } from "@t3tools/contracts";
 import * as McpProviderSessions from "@t3tools/provider-core/server/McpProviderSessions";
@@ -222,12 +223,12 @@ const snapshotResult = {
   },
 };
 
-const serveSnapshots = (clientId: string, result: unknown) =>
+const serveSnapshots = (clientId: string, result: unknown, preferred = false) =>
   Effect.gen(function* () {
     const broker = yield* PreviewAutomationBroker.PreviewAutomationBroker;
     const connected = yield* Deferred.make<void>();
     const inputs: Array<unknown> = [];
-    const events = yield* broker.connect({ clientId, environmentId });
+    const events = yield* broker.connect({ clientId, environmentId }, { preferred });
     yield* Stream.runForEach(events, (event) => {
       if (event.type === "connected") return Deferred.succeed(connected, undefined);
       inputs.push(event.request.input);
@@ -530,6 +531,62 @@ it.effect("advertises the compact input schema for every registered tool", () =>
       expect(tool.inputSchema, tool.name).toEqual(advertisedJsonSchema(tools[tool.name]!));
     }
   }).pipe(Effect.provide(layerTest)),
+);
+
+it.effect(
+  "preview_login scopes discovery to the active project and never forwards denied fills",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { stateDir } = yield* ServerConfig.ServerConfig;
+        const tabId = "login";
+        const origin = "https://login.example.org";
+        const requests = yield* serveSnapshots(
+          SERVER_BROWSER_AUTOMATION_CLIENT_ID,
+          {
+            tabId,
+            url: origin + "/signin",
+            loading: false,
+            available: true,
+            visible: true,
+            title: "Login",
+          },
+          true,
+        );
+        const path = `${stateDir}/agent-auth.json`;
+        const grant = {
+          projectId: "project:mcp-test",
+          account: "ci",
+          origin,
+          entry: "Test/Service",
+          fields: ["totp"],
+          selectors: { totp: "#otp" },
+          expiresAt: 4102444800000,
+        };
+        const encode = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+        yield* fs.makeDirectory(stateDir, { recursive: true });
+        yield* fs.writeFileString(
+          path,
+          yield* encode({
+            vault: { databasePath: "/vault/ci.kdbx", keyFilePath: "/vault/ci.keyx" },
+            grants: [grant, { ...grant, projectId: "private", account: "other" }],
+          }),
+        );
+        expect((yield* callTool("preview_login", { tabId })).structuredContent).toEqual({
+          available: [{ account: "ci", field: "totp" }],
+          filled: false,
+        });
+        expect(
+          (yield* callTool("preview_login", { tabId, account: "other", field: "totp" })).isError,
+        ).toBe(true);
+        yield* fs.remove(path);
+        expect(
+          (yield* callTool("preview_login", { tabId, account: "ci", field: "totp" })).isError,
+        ).toBe(true);
+        expect(requests).toEqual([{}, {}, {}]);
+      }),
+    ).pipe(Effect.provide(layerTest)),
 );
 
 it.effect("checks each preview_act action against that action's own input", () =>

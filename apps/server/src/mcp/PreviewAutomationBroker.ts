@@ -52,6 +52,8 @@ export interface PreviewAutomationInvokeInput {
   readonly timeoutMs?: number;
   /** Background metadata reads must not change the agent's current tab. */
   readonly updateCurrentTab?: boolean;
+  /** Keep privileged operations off client WebSocket streams. */
+  readonly serverOnly?: boolean;
   readonly onTargetTab?: (tabId: PreviewTabId | undefined) => void;
 }
 
@@ -571,7 +573,11 @@ export const make = Effect.gen(function* PreviewAutomationBrokerMake() {
                     Number(right.focused) - Number(left.focused) ||
                     right.focusOrder - left.focusOrder,
                 )[0];
-      if (!connection) {
+      if (
+        !connection ||
+        (input.serverOnly &&
+          (!connection.preferred || connection.clientId !== SERVER_BROWSER_AUTOMATION_CLIENT_ID))
+      ) {
         if (!hasLiveAssignment) assignments.delete(assignmentKey);
         return [undefined, { ...current, assignments }] as const;
       }

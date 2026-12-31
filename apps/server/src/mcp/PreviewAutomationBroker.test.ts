@@ -65,6 +65,21 @@ const requestsFrom = (
     }),
   );
 
+it.effect("rejects privileged typing on a client claiming the server browser id", () =>
+  Effect.gen(function* () {
+    const broker = yield* makeBroker;
+    const events = yield* broker.connect(
+      makeHost({ clientId: SERVER_BROWSER_AUTOMATION_CLIENT_ID }),
+    );
+    yield* Stream.runDrain(events).pipe(Effect.forkScoped);
+    yield* Effect.yieldNow;
+    const error = yield* broker
+      .invoke<boolean>({ scope, operation: "type", serverOnly: true, input: {} })
+      .pipe(Effect.flip);
+    expect(error._tag).toBe("PreviewAutomationNoAvailableHostError");
+  }),
+);
+
 it.effect("atomically registers a connected host and correlates its response", () =>
   Effect.gen(function* () {
     const broker = yield* makeBroker;

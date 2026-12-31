@@ -17,6 +17,9 @@ import {
 } from "vite-plus/test";
 
 import * as NodeVM from "node:vm";
+import * as Redacted from "effect/Redacted";
+
+import { ApprovedLogin } from "./ApprovedLogin.ts";
 
 import * as ServerBrowserPage from "./ServerBrowserPage.ts";
 import { SessionControl } from "./SessionControl.ts";
@@ -217,6 +220,45 @@ describe("server browser element refs", () => {
     await page.setContent("<button onclick=\"this.textContent='clicked'\">replacement</button>");
     await expect(ServerBrowserPage.click(page, { locator, timeoutMs: 100 })).rejects.toThrow();
     expect(await page.locator("button").textContent()).toBe("replacement");
+  });
+
+  it("fills only an approved top-level HTTPS field and masks it in snapshots", async () => {
+    const value = "928461";
+    const origin = "https://login.example";
+    const login = (selector: string, expiresAt = Number.MAX_SAFE_INTEGER) =>
+      new ApprovedLogin({
+        origin,
+        expiresAt,
+        field: "totp",
+        selector,
+        value: Redacted.make(value),
+      });
+    await page.route("**/*", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: `<input id="code"><input id="other">
+          <form action="https://elsewhere.example/"><input id="redirect"></form>
+          <iframe srcdoc="<input id=child>"></iframe>`,
+      }),
+    );
+    await page.goto(origin);
+    expect(JSON.stringify(login("#code"))).not.toContain(value);
+    for (const selector of ["input", "#child", "#redirect", "invalid["]) {
+      expect(await login(selector).apply(cdp)).toBe(false);
+    }
+    expect(await login("#code", 1).apply(cdp)).toBe(false);
+    expect(await login("#code").apply(cdp)).toBe(true);
+    expect(await page.locator("#code").inputValue()).toBe(value);
+    expect((await takeSnapshot()).accessibilityTree).not.toContain(value);
+    for (const url of [
+      "https://login.example:444",
+      "https://login.example.evil",
+      "http://login.example",
+    ]) {
+      await page.goto(url);
+      expect(await login("#code").apply(cdp)).toBe(false);
+      expect(await page.locator("#code").inputValue()).toBe("");
+    }
   });
 
   it("targets iframe input refs and preserves the parent form", async () => {

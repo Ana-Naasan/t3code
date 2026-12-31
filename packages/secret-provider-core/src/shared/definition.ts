@@ -8,6 +8,8 @@ export interface SecretProviderDefinition<Config = unknown> {
   readonly configSchema: Schema.Codec<Config, unknown>;
   /** Whether `reference` is syntax this kind can read. */
   readonly isReference: (reference: string) => boolean;
+  /** Return false for short-lived values, such as a current authenticator code. */
+  readonly shouldCache?: (reference: string) => boolean;
   readonly referencePlaceholder: string;
   readonly invalidReferenceMessage: string;
 }

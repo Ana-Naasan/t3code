@@ -1,5 +1,9 @@
+import * as SecureRandom from "effect/crypto/SecureRandom";
+import { ChildProcessSpawner } from "effect/process";
+import { AgentAuthField } from "../../../secrets/AgentAuthPolicy.ts";
 import {
   BrowserNavigationTarget,
+  PreviewTabId,
   OrchestratorMcpFailure,
   ToolActivityIcon,
   PreviewAutomationActInput,
@@ -234,7 +238,32 @@ const PreviewRecordingStopTool = safeBrowserTool(
   }).annotate(Tool.Title, "Stop browser recording"),
 );
 
+const PreviewLoginTool = browserTool(
+  Tool.make("preview_login", {
+    description:
+      "On the server browser, pass just tabId to list approved account aliases and fields for the current site. Pass tabId, account and field to fill one configured input. Never read back a filled value. Does not submit.",
+    parameters: Schema.Struct({
+      tabId: PreviewTabId,
+      account: Schema.optional(Schema.String),
+      field: Schema.optional(AgentAuthField),
+    }),
+    success: Schema.Struct({
+      available: Schema.Array(Schema.Struct({ account: Schema.String, field: AgentAuthField })),
+      filled: Schema.Boolean,
+    }),
+    failure: PreviewToolFailure,
+    dependencies: [
+      ...dependencies,
+      ServerConfig.ServerConfig,
+      FileSystem.FileSystem,
+      SecureRandom.SecureRandom,
+      ChildProcessSpawner.ChildProcessSpawner,
+    ],
+  }).annotate(Tool.Title, "Fill an approved login"),
+);
+
 export const PreviewToolkit = Toolkit.make(
+  PreviewLoginTool,
   PreviewDialogTool,
   PreviewStatusTool,
   PreviewOpenTool,
@@ -250,6 +279,7 @@ export const PreviewToolkit = Toolkit.make(
 );
 
 export const PreviewStandardToolkit = Toolkit.make(
+  PreviewLoginTool,
   PreviewDialogTool,
   PreviewStatusTool,
   PreviewOpenTool,
